@@ -153,6 +153,7 @@ details.acc[open] summary::before { content: '▾ '; }
 .shdate { color: #8a857b; font-size: 12px; white-space: nowrap; }
 .cfchip.cfadd { border-style: dashed; color: #6b675f; }
 .cfaddwrap { display: inline-flex; gap: 4px; align-items: center; }
+.cfaddwrap[hidden] { display: none; }
 .cfaddwrap input { width: 130px; font-size: 13px; padding: 4px 6px; border: 1px solid #c9c4b8; border-radius: 8px; }
 .cfaddwrap .btn { font-size: 12.5px; padding: 4px 8px; }
 .logo { height: 46px; margin-bottom: 4px; }
