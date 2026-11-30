@@ -15,6 +15,8 @@
     { key: 'pheno', label: 'שלב פנולוגי (מתעדכן שבועית)', type: 'text', placeholder: 'למשל: נביטה, שני עלים, שיבולת' },
   ];
 
+  const PHENO_STAGES = ['טרם נבט', 'נביטה', 'ייצוב', 'עלים', 'התפתחות / עיצוב', 'אביב: התארכות גבעול', 'הצצת שיבולת', 'פריחה', 'מילוי גרגר', 'התבגרות', 'קציר'];
+
   // ---- grow log (יומן גידול): operations + money per parcel ----
   const LS_LOG = 'gadash-log-v1';
   function loadLog() { try { const d = JSON.parse(localStorage.getItem(LS_LOG)); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch (e) { return {}; } }
@@ -402,6 +404,12 @@
         ${phenoLine}
         ${ndviBlock(p)}
         ${shahamBlock(p)}
+        <details class="acc" id="phAcc"${ov.sowing || ov.pheno ? '' : ''}><summary>זריעה ושלב פנולוגי</summary>
+          <div class="phgrid"><label>תאריך זריעה <input type="date" id="ph-sow" value="${esc(ov.sowing || '')}"></label>
+          <label>תאריך נביטה <input type="date" id="ph-eme" value="${esc(ov.emergence || '')}"></label></div>
+          <div class="cfchips"><span>שלב:</span>${PHENO_STAGES.map((st) => `<button type="button" class="cfchip phchip${ov.pheno === st ? ' on' : ''}" data-st="${esc(st)}">${esc(st)}</button>`).join('')}</div>
+          <p class="hint">${ov.phenoAt ? 'שלב עודכן ' + new Date(ov.phenoAt).toLocaleDateString('he-IL') : 'עדכון שבועי; נשמר במכשיר'}</p>
+        </details>
         ${renderLogSection(p)}
         <details class="acc"><summary>תאריכים והיסטוריית גידולים</summary>
           ${dateItems.length ? `<dl>${dateItems.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
@@ -419,6 +427,10 @@
         saveOverrides();
         renderCallout(); renderRows(); renderSeason();
       }));
+      const phSave = (k, v) => { const o = overrides[p.n] = overrides[p.n] || {}; if (v) o[k] = v; else delete o[k]; if (k === 'pheno') o.phenoAt = Date.now(); saveOverrides(); };
+      document.getElementById('ph-sow').addEventListener('change', (e) => { phSave('sowing', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
+      document.getElementById('ph-eme').addEventListener('change', (e) => { phSave('emergence', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
+      callout.querySelectorAll('.phchip').forEach((b) => b.addEventListener('click', () => { phSave('pheno', overrides[p.n] && overrides[p.n].pheno === b.dataset.st ? '' : b.dataset.st); renderCallout(); document.getElementById('phAcc').open = true; }));
       const cfAddBtn = document.getElementById('cfAddBtn');
       if (cfAddBtn) {
         cfAddBtn.addEventListener('click', () => {

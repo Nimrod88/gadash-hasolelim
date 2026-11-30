@@ -157,3 +157,6 @@ details.acc[open] summary::before { content: '▾ '; }
 .cfaddwrap input { width: 130px; font-size: 13px; padding: 4px 6px; border: 1px solid #c9c4b8; border-radius: 8px; }
 .cfaddwrap .btn { font-size: 12.5px; padding: 4px 8px; }
 .logo { height: 46px; margin-bottom: 4px; }
+.phgrid { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+.phgrid label { font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.phgrid input { font-size: 13px; padding: 4px 6px; border: 1px solid #c9c4b8; border-radius: 8px; }
