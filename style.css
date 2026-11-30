@@ -78,3 +78,14 @@ header h1 { font-size: 22px; margin: 8px 0 4px; }
 .fld input, .fld select { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 15px; padding: 8px 10px; border: 1px solid #ddd8cf; border-radius: 8px; background: #fff; min-height: 42px; }
 .edit-actions { display: flex; gap: 10px; margin-top: 14px; }
 .rname { display: block; font-size: 12px; color: #2f5d3a; }
+
+/* NDVI block in parcel card */
+.ndvi { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(76,159,112,0.12); border: 1px solid rgba(76,159,112,0.35); }
+.ndvi.an { background: rgba(255,90,77,0.10); border-color: rgba(255,90,77,0.5); }
+.ndvi-top { display: flex; align-items: center; gap: 10px; }
+.ndvi-val { font-size: 26px; font-weight: 800; color: #4c9f70; min-width: 52px; }
+.ndvi.an .ndvi-val { color: #ff5a4d; }
+.ndvi-meta { font-weight: 700; font-size: 14px; line-height: 1.25; }
+.ndvi-meta small { display: block; font-weight: 400; opacity: 0.75; font-size: 11.5px; }
+.badge { margin-inline-start: auto; background: #ff5a4d; color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.spark { width: 100%; height: 30px; margin-top: 8px; display: block; }

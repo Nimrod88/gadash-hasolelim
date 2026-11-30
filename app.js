@@ -62,6 +62,60 @@
   const total = parcels.reduce((s, p) => s + p.dunam, 0);
   const branches = BRANCHES.filter((b) => parcels.some((p) => p.branch === b));
 
+  // ---- NDVI (Sentinel-2, daily pipeline writes ndvi.json / ndvi-history.json) ----
+  let ndviData = null;
+  let ndviHist = null;
+  let histLoading = false;
+  fetch('ndvi.json').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    ndviData = d; renderMap(); renderCallout(); renderFact();
+  }).catch(() => {});
+  function loadNdviHist() {
+    if (ndviHist || histLoading) return;
+    histLoading = true;
+    fetch('ndvi-history.json').then((r) => (r.ok ? r.json() : {})).then((h) => {
+      ndviHist = h; histLoading = false; renderCallout();
+    }).catch(() => { ndviHist = {}; histLoading = false; });
+  }
+  function ndviOf(p) { return ndviData && ndviData.parcels && ndviData.parcels[p.n]; }
+  function cropMedianNdvi(p) {
+    if (!ndviData) return null;
+    const vals = parcels.filter((q) => q.n !== p.n && getCrop(q) === getCrop(p))
+      .map((q) => ndviOf(q)).filter((x) => x && x.ndvi != null).map((x) => x.ndvi)
+      .sort((a, b) => a - b);
+    return vals.length >= 2 ? vals[Math.floor(vals.length / 2)] : null;
+  }
+  function ndviAnomaly(p) {
+    const d = ndviOf(p);
+    if (!d || d.ndvi == null) return false;
+    const m = cropMedianNdvi(p);
+    return m != null && m > 0.15 && d.ndvi < m * 0.75;
+  }
+  function sparkline(n) {
+    const h = ndviHist && ndviHist[n];
+    if (!h || h.length < 2) return '';
+    const pts = h.slice(-16);
+    const vs = pts.map((x) => x.v);
+    const mn = Math.min(...vs), mx = Math.max(...vs), rg = (mx - mn) || 0.05;
+    const step = 100 / (pts.length - 1);
+    const d = pts.map((x, i) => `${(i * step).toFixed(1)},${(25 - ((x.v - mn) / rg) * 22).toFixed(1)}`).join(' ');
+    return `<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none"><polyline points="${d}" fill="none" stroke="#4c9f70" stroke-width="1.6"/></svg>`;
+  }
+  function ndviBlock(p) {
+    if (!ndviData) return '';
+    const d = ndviOf(p);
+    const an = ndviAnomaly(p);
+    let inner;
+    if (d && d.ndvi != null) {
+      const dateStr = new Date(d.date + 'T00:00:00').toLocaleDateString('he-IL');
+      inner = `<div class="ndvi-top"><span class="ndvi-val">${d.ndvi.toFixed(2)}</span>
+        <div class="ndvi-meta">מדד צמחייה (NDVI)<small>תצלום Sentinel-2 מ־${dateStr} · מתעדכן פעם ביום</small></div>
+        ${an ? '<span class="badge">⚠ נמוך מחלקות באותו גידול</span>' : ''}</div>${sparkline(p.n)}`;
+    } else {
+      inner = `<div class="ndvi-top"><span class="ndvi-val">—</span><div class="ndvi-meta">מדד צמחייה (NDVI)<small>אין עדיין תצלום נקי מעננים</small></div></div>`;
+    }
+    return `<div class="ndvi${an ? ' an' : ''}">${inner}</div>`;
+  }
+
   const svg = document.getElementById('map');
   const mapWrap = document.getElementById('mapwrap');
   const legend = document.getElementById('legend');
@@ -86,6 +140,8 @@
       if (hidden.includes(br)) continue;
       const isSel = sel === p.n;
       s += `<path data-n="${p.n}" d="${p.d}" fill="${COLORS[br] || '#999'}" fill-opacity="${isSel ? 0.55 : 0.35}" stroke="${isSel ? '#ffd60a' : '#ffffff'}" stroke-opacity="${isSel ? 1 : 0.9}" stroke-width="${isSel ? view.w / 220 : view.w / 600}" stroke-linejoin="round" style="cursor:pointer"/>`;
+      if (ndviAnomaly(p))
+        s += `<path data-n="${p.n}" d="${p.d}" fill="none" stroke="#ff5a4d" stroke-width="${view.w / 280}" stroke-dasharray="${view.w / 140} ${view.w / 280}" stroke-linejoin="round" pointer-events="none"/>`;
     }
     for (const p of parcels) {
       if (hidden.includes(getBranch(p))) continue;
@@ -109,6 +165,7 @@
     const p = parcels.find((x) => x.n === sel);
     if (!p) { callout.innerHTML = ''; callout.hidden = true; editing = false; return; }
     callout.hidden = false;
+    loadNdviHist();
     const nm = getName(p);
     const crop = getCrop(p);
     const br = getBranch(p);
@@ -131,6 +188,7 @@
           <button type="button" class="btn" id="editBtn">✏️ עריכה</button>
         </div>
         <p class="id-crop">גידול נוכחי: <strong>${esc(crop)}</strong></p>
+        ${ndviBlock(p)}
         <dl>${items.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
         <h3>היסטוריית גידולים</h3>
         <table class="hist"><tbody>${hist.map((h) => `<tr><td class="yr">${h.year}</td><td>${esc(h.crop)}</td><td class="src">${h.src ? esc(h.src) : ''}</td></tr>`).join('')}</tbody></table>
@@ -296,7 +354,12 @@
   document.getElementById('zout').addEventListener('click', () => zoom(1.6));
   document.getElementById('zreset').addEventListener('click', () => { view = { ...FULL }; sel = null; editing = false; renderMap(); renderCallout(); });
 
-  document.getElementById('fact').textContent = `${parcels.length} חלקות, כ-${Math.round(total).toLocaleString('he-IL')} דונם`;
+  function renderFact() {
+    let t = `${parcels.length} חלקות, כ-${Math.round(total).toLocaleString('he-IL')} דונם`;
+    if (ndviData && ndviData.updated) t += ` · NDVI מ־${new Date(ndviData.updated).toLocaleDateString('he-IL')}`;
+    document.getElementById('fact').textContent = t;
+  }
+  renderFact();
   renderLegend(); renderMap(); renderRows();
 
   // deep link: #p=12 selects parcel 12, #p=12,e opens its edit form
