@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>גד״ש הסוללים - מפת החלקות</title>
+<meta name="description" content="מפה אינטראקטיבית של גבולות החלקות החקלאיות של קיבוץ הסוללים על רקע תצלום לוויין.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2f5d3a">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="גד״ש הסוללים">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="card">
+  <header>
+    <h1>גבולות החלקות החקלאיות של הסוללים</h1>
+    <p class="fact" id="fact"></p>
+    <p class="intro">מפה אינטראקטיבית של הגבולות המדויקים של כל חלקה, כפי שהם בשכבת החלקות החקלאיות של משרד החקלאות, על רקע תצלום לוויין. לחיצה על חלקה מציגה את הפרטים שלה מתחת למפה.</p>
+  </header>
+
+  <section>
+    <h2 class="group">המפה</h2>
+    <div class="hs-legend" id="legend"></div>
+    <div class="hs-map">
+      <svg id="map" role="img" aria-label="מפת גבולות החלקות של הסוללים על רקע תצלום לוויין"></svg>
+      <div class="hs-zoom">
+        <button type="button" id="zin" aria-label="הגדלה">+</button>
+        <button type="button" id="zout" aria-label="הקטנה">−</button>
+        <button type="button" id="zreset">איפוס</button>
+      </div>
+      <div class="hs-attr">תצלום לוויין © Esri, Maxar, Earthstar Geographics</div>
+    </div>
+    <p class="caption">צפון למעלה, על רקע תצלום לוויין (Esri World Imagery). גרירה להזזה, גלגלת או כפתורי הזום להגדלה. פרטי החלקה שנבחרה מופיעים מתחת למפה. המספרים הם מספרי הרשימה למטה, ובהגדלה מופיעים גם על החלקות הקטנות.</p>
+    <div class="callout" id="callout" hidden></div>
+  </section>
+
+  <section>
+    <h2 class="group">כל החלקות, מהגדולה לקטנה</h2>
+    <table class="rows">
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <footer class="closing">מקור הגבולות והנתונים: שכבת החלקות החקלאיות של משרד החקלאות וביטחון המזון, ישוב "הסוללים", נשלף ב-27.11.2026. רקע לווייני: Esri World Imagery. הנתונים מעורבים ומתעדכנים לכל חלקה בנפרד, ואינם ראיה לזכויות בקרקע.</footer>
+</main>
+<script src="parcels.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
