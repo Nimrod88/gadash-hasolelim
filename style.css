@@ -120,3 +120,14 @@ details.acc[open] summary::before { content: '▾ '; }
 .season tr.hdr:hover { background: none; }
 .season tr.tot td { font-weight: 800; border-top: 2px solid #ddd8cf; }
 .season td.money { text-align: left; direction: ltr; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* 2027 plan vs actual */
+.logplan { font-size: 13px; color: #55524c; padding: 0 2px 8px; margin-top: -4px; }
+.logplan b { color: #1d3a2a; }
+.logplan b.neg { color: #b3402f; }
+.season tr.sub td { color: #6b675f; font-size: 12.5px; }
+.season tr.sub td:first-child { padding-inline-start: 14px; }
+.season.plan td { font-size: 12.5px; }
+.hint { color: #6b675f; font-size: 13.5px; padding: 8px 6px; }
+.season td small { display: block; font-size: 11px; opacity: .75; }
+.nw { white-space: nowrap; }

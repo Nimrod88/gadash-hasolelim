@@ -21,6 +21,37 @@
   function saveLog() { try { localStorage.setItem(LS_LOG, JSON.stringify(log)); } catch (e) { /* storage full/blocked */ } }
   const log = loadLog(); // { [n]: [{id, date, op, note?, cost?, income?}] }
   const DEFAULT_OPS = ['חריש', 'זריעה', 'פריסת טפטוף', 'השקיה', 'דישון', 'ריסוס קוטלי עשבים', 'ריסוס קוטלי מחלות', 'ריסוס קוטלי מזיקים', 'קטיף', 'איסוף'];
+
+  // ---- תוכנית גד"ש 2027 (מתוך "תכנית גד.ש 2027 17.11.2026.xlsx" שיור שלח למייל, 20.11.2026) ----
+  // profitDunam = רווח נקי לדונם לפי התוכנית (אחרי הנהלה, מכירה ומימון). sub = פירוט פנימי של חיטה.
+  const PLAN27 = {
+    updated: '17.11.2026',
+    crops: [
+      { crop: 'חיטה', dunam: 1510, yieldT: 0.85, price: 950, profitDunam: 397 },
+      { crop: 'חיטה תחמיץ', dunam: 1000, yieldT: 1.1, price: 900, profitDunam: 369, sub: true },
+      { crop: 'חיטה שחת', dunam: 200, yieldT: 0.7, price: 1000, profitDunam: 102, sub: true },
+      { crop: 'חיטה גרעינים', dunam: 300, yieldT: 0.65, price: 1160, profitDunam: -288, sub: true },
+      { crop: 'שיבולת שועל', dunam: 560, yieldT: 0.9, price: 900, profitDunam: 76 },
+      { crop: 'בקיה', dunam: 435, yieldT: 0.6, price: 1200, profitDunam: 1 },
+      { crop: 'קצח', dunam: 200, yieldT: 0.15, price: 10000, profitDunam: 390 },
+      { crop: 'תירס', dunam: 905, yieldT: 1.85, price: 1000, profitDunam: 592 },
+      { crop: 'מללי', dunam: 690, yieldT: 0.15, price: 10000, profitDunam: 385 },
+      { crop: 'כרם (ממוצע)', dunam: 220, yieldT: null, price: null, profitDunam: 480 },
+    ],
+  };
+  // מתאים שם גידול (של המשרד או ידני) לשורת תוכנית
+  function planFor(cropName) {
+    const c = cropName || '';
+    if (/חיטה/.test(c) && /גרעינים/.test(c)) return PLAN27.crops[3];
+    if (/חיטה/.test(c)) return PLAN27.crops[0];
+    if (/תירס/.test(c)) return PLAN27.crops[7];
+    if (/בקיה/.test(c)) return PLAN27.crops[5];
+    if (/קצח/.test(c)) return PLAN27.crops[6];
+    if (/שיבולת|שעורה/.test(c)) return PLAN27.crops[4];
+    if (/אבטיח|מללי/.test(c)) return PLAN27.crops[8];
+    if (/ענב|עינב|כרם/.test(c)) return PLAN27.crops[9];
+    return null;
+  }
   function logOf(n) { return log[n] || []; }
   function logSums(n) {
     let cost = 0, income = 0;
@@ -46,6 +77,10 @@
     const entries = logOf(p.n).slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     const s = logSums(p.n);
     const perDunam = p.dunam ? Math.round(s.profit / p.dunam) : 0;
+    const pl = planFor(getCrop(p));
+    const planLine = pl
+      ? `<div class="logplan">צפי 2027 · ${esc(pl.crop)}: <b class="${pl.profitDunam < 0 ? 'neg' : ''}">${fmtIls(pl.profitDunam)}</b> לדונם <span class="nw">· לחלקה <b class="${pl.profitDunam < 0 ? 'neg' : ''}">${fmtIls(Math.round(pl.profitDunam * p.dunam))}</b></span></div>`
+      : '';
     return `
     <details class="acc" id="logAcc"${entries.length ? ' open' : ''}>
       <summary>יומן גידול${entries.length ? ` (${entries.length})` : ''}</summary>
@@ -54,6 +89,7 @@
         <span>הכנסות <b>${fmtIls(s.income)}</b></span>
         <span class="${s.profit < 0 ? 'neg' : 'pos'}">רווח <b>${fmtIls(s.profit)}</b> (${fmtIls(perDunam)} לדונם)</span>
       </div>
+      ${planLine}
       <div class="logadd">
         <input type="date" id="log-date" value="${todayStr()}">
         <input list="opslist" id="log-op" placeholder="פעולה (למשל חריש)">
@@ -480,20 +516,41 @@
   function renderSeason() {
     const sec = document.getElementById('seasonSec');
     const rowsEl = document.getElementById('seasonRows');
+    const planEl = document.getElementById('planBody');
     if (!sec || !rowsEl) return;
-    const { byCrop, any } = seasonAgg();
-    if (!any) { sec.hidden = true; return; }
     sec.hidden = false;
-    const tot = { n: 0, dunam: 0, cost: 0, income: 0 };
-    const rows = Object.keys(byCrop).sort().map((c) => {
-      const g = byCrop[c];
-      tot.n += g.n; tot.dunam += g.dunam; tot.cost += g.cost; tot.income += g.income;
-      const profit = g.income - g.cost;
-      return `<tr><td>${esc(c)}</td><td class="num">${g.n}</td><td class="area">${fmt(g.dunam)}</td><td class="money">${fmtIls(g.cost)}</td><td class="money">${fmtIls(g.income)}</td><td class="money ${profit < 0 ? 'neg' : 'pos'}">${fmtIls(profit)}</td><td class="money ${profit < 0 ? 'neg' : 'pos'}">${fmtIls(Math.round(profit / g.dunam))}</td></tr>`;
-    });
-    const tp = tot.income - tot.cost;
-    rows.push(`<tr class="tot"><td>סה״כ</td><td class="num">${tot.n}</td><td class="area">${fmt(tot.dunam)}</td><td class="money">${fmtIls(tot.cost)}</td><td class="money">${fmtIls(tot.income)}</td><td class="money ${tp < 0 ? 'neg' : 'pos'}">${fmtIls(tp)}</td><td class="money ${tp < 0 ? 'neg' : 'pos'}">${fmtIls(Math.round(tp / tot.dunam))}</td></tr>`);
-    rowsEl.innerHTML = `<tr class="hdr"><td>גידול</td><td>חלקות</td><td>דונם</td><td>הוצאות</td><td>הכנסות</td><td>רווח</td><td>רווח לדונם</td></tr>` + rows.join('');
+    const { byCrop, any } = seasonAgg();
+    if (any) {
+      const tot = { n: 0, dunam: 0, cost: 0, income: 0, planDunam: 0, planProfit: 0 };
+      const rows = Object.keys(byCrop).sort().map((c) => {
+        const g = byCrop[c];
+        tot.n += g.n; tot.dunam += g.dunam; tot.cost += g.cost; tot.income += g.income;
+        const profit = g.income - g.cost;
+        const pl = planFor(c);
+        let planCells = '<td class="money">—</td><td class="money">—</td>';
+        if (pl) {
+          tot.planDunam += g.dunam; tot.planProfit += pl.profitDunam * g.dunam;
+          const gap = Math.round(profit / g.dunam) - pl.profitDunam;
+          planCells = `<td class="money">${fmtIls(pl.profitDunam)}</td><td class="money ${gap < 0 ? 'neg' : 'pos'}">${gap > 0 ? '+' : ''}${fmtIls(gap)}</td>`;
+        }
+        return `<tr><td>${esc(c)}</td><td class="area">${fmt(g.dunam)}</td><td class="money">${fmtIls(g.cost)}</td><td class="money">${fmtIls(g.income)}</td><td class="money ${profit < 0 ? 'neg' : 'pos'}">${fmtIls(profit)}<small>${fmtIls(Math.round(profit / g.dunam))} לדונם</small></td>${planCells}</tr>`;
+      });
+      const tp = tot.income - tot.cost;
+      const totPlanCells = tot.planDunam
+        ? `<td class="money">${fmtIls(Math.round(tot.planProfit / tot.planDunam))}</td><td class="money">—</td>`
+        : '<td class="money">—</td><td class="money">—</td>';
+      rows.push(`<tr class="tot"><td>סה״כ</td><td class="area">${fmt(tot.dunam)}</td><td class="money">${fmtIls(tot.cost)}</td><td class="money">${fmtIls(tot.income)}</td><td class="money ${tp < 0 ? 'neg' : 'pos'}">${fmtIls(tp)}<small>${fmtIls(Math.round(tp / tot.dunam))} לדונם</small></td>${totPlanCells}</tr>`);
+      rowsEl.innerHTML = `<tr class="hdr"><td>גידול</td><td>דונם</td><td>הוצאות</td><td>הכנסות</td><td>רווח</td><td>צפי ₪/דונם</td><td>פער ₪/דונם</td></tr>` + rows.join('');
+    } else {
+      rowsEl.innerHTML = '<tr><td class="hint">עוד אין רשומות ביומן. ברגע שמתחילים לרשום פעולות והוצאות, מופיעה כאן טבלת תוכנית מול ביצוע.</td></tr>';
+    }
+    if (planEl) {
+      const pr = PLAN27.crops.map((r) => `<tr${r.sub ? ' class="sub"' : ''}><td>${r.sub ? '↳ ' : ''}${esc(r.crop)}</td><td class="area">${fmt(r.dunam)}</td><td class="num">${r.yieldT ?? '—'}</td><td class="money">${r.price != null ? fmtIls(r.price) : '—'}</td><td class="money ${r.profitDunam < 0 ? 'neg' : 'pos'}">${fmtIls(r.profitDunam)}</td></tr>`);
+      planEl.innerHTML = `<table class="rows season plan"><tbody>
+        <tr class="hdr"><td>גידול</td><td>דונם</td><td>תפוקה טון/דונם</td><td>מחיר ₪/טון</td><td>רווח צפוי ₪/דונם</td></tr>${pr.join('')}
+      </tbody></table>
+      <p class="caption">שים לב: בתוכנית עצמה חיטה לגרעינים מופיעה בהפסד (−288 ₪ לדונם) ואילו חיטה תחמיץ ברווח (369 ₪). שווה לוודא מה באמת נזרע בכל חלקה ולעדכן את שם הגידול בעריכה.</p>`;
+    }
   }
   function csvCell(v) { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function exportLogCsv() {
@@ -503,13 +560,20 @@
       for (const e of logOf(p.n).slice().sort((a, b) => a.date.localeCompare(b.date)))
         lines.push([p.n, getName(p), getCrop(p), BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || ''].map(csvCell).join(','));
     lines.push('');
-    lines.push(csvCell('סיכום לפי גידול'));
-    lines.push(['גידול', 'חלקות', 'דונם', 'הוצאות \u20aa', 'הכנסות \u20aa', 'רווח \u20aa', 'רווח לדונם \u20aa'].join(','));
+    lines.push(csvCell('סיכום לפי גידול - תוכנית מול ביצוע'));
+    lines.push(['גידול', 'חלקות', 'דונם', 'הוצאות \u20aa', 'הכנסות \u20aa', 'רווח \u20aa', 'רווח לדונם \u20aa', 'צפי 2027 \u20aa/דונם', 'פער \u20aa/דונם'].join(','));
     const { byCrop } = seasonAgg();
     for (const c of Object.keys(byCrop).sort()) {
       const g = byCrop[c], profit = g.income - g.cost;
-      lines.push([c, g.n, g.dunam.toFixed(1), g.cost, g.income, profit, Math.round(profit / g.dunam)].join(','));
+      const pl = planFor(c);
+      const gap = pl ? Math.round(profit / g.dunam) - pl.profitDunam : '';
+      lines.push([c, g.n, g.dunam.toFixed(1), g.cost, g.income, profit, Math.round(profit / g.dunam), pl ? pl.profitDunam : '', gap].join(','));
     }
+    lines.push('');
+    lines.push(csvCell('תוכנית 2027 (מקור: תכנית גד.ש 2027, 17.11.2026)'));
+    lines.push(['גידול', 'דונם', 'תפוקה טון/דונם', 'מחיר \u20aa/טון', 'רווח צפוי \u20aa/דונם'].join(','));
+    for (const r of PLAN27.crops)
+      lines.push([r.crop, r.dunam, r.yieldT ?? '', r.price ?? '', r.profitDunam].join(','));
     const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
