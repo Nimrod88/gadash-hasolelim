@@ -5,6 +5,15 @@
   const COLORS = { 'גד"ש': '#d9b44a', 'מטעים': '#5f9e6e', 'ירקות': '#e07b39', 'שונות': '#8b7fb8', 'לא מעובד': '#a8a4a6' };
   const BRANCH_LABEL = { 'גד"ש': 'גידולי שדה', 'מטעים': 'מטעים', 'ירקות': 'ירקות', 'שונות': 'שונות', 'לא מעובד': 'לא מעובד' };
   const BRANCHES = Object.keys(COLORS);
+  // Custom per-parcel fields. Adding a field later = one line here; it shows up
+  // in the edit form, in the ID card, and persists via overrides.
+  // Stage-2 note: 'emergence' + 'pheno' should feed NDVI alert logic
+  // (low NDVI is expected before emergence / at sowing).
+  const CUSTOM_FIELDS = [
+    { key: 'sowing', label: 'תאריך זריעה', type: 'date' },
+    { key: 'emergence', label: 'תאריך נביטה', type: 'date' },
+    { key: 'pheno', label: 'שלב פנולוגי (מתעדכן שבועית)', type: 'text', placeholder: 'למשל: נביטה, שני עלים, שיבולת' },
+  ];
   const PAD = 150;
   const FULL = { x: -PAD, y: -PAD, w: W + 2 * PAD, h: H + 2 * PAD };
   const MAXM = 20037508.342789244;
@@ -175,7 +184,8 @@
     const hist = getHistory(p).slice().sort((a, b) => b.year - a.year);
 
     if (!editing) {
-      const items = [
+      const ov = overrides[p.n] || {};
+      const ministryItems = [
         ['ענף', BRANCH_LABEL[br] || br],
         ['שטח', `${fmt(p.dunam)} דונם`],
         ['השקיה', p.water || 'לא צוין'],
@@ -185,17 +195,29 @@
         ['שנת נטיעה', p.year ? String(p.year) : 'לא צוין'],
         ['מזהה חלקה', String(p.id)],
       ];
+      const dateItems = [];
+      for (const f of CUSTOM_FIELDS) {
+        if (f.type !== 'date') continue;
+        const v = ov[f.key];
+        if (v) dateItems.push([f.label, new Date(v + 'T00:00:00').toLocaleDateString('he-IL')]);
+      }
+      const phenoLine = ov.pheno ? `<p class="id-pheno">שלב פנולוגי: <strong>${esc(ov.pheno)}</strong></p>` : '';
       callout.innerHTML = `
         <div class="id-head">
           <h2>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''}</h2>
           <button type="button" class="btn" id="editBtn">✏️ עריכה</button>
         </div>
         <p class="id-crop">גידול נוכחי: <strong>${esc(crop)}</strong></p>
+        ${phenoLine}
         ${ndviBlock(p)}
-        <dl>${items.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-        <h3>היסטוריית גידולים</h3>
-        <table class="hist"><tbody>${hist.map((h) => `<tr><td class="yr">${h.year}</td><td>${esc(h.crop)}</td><td class="src">${h.src ? esc(h.src) : ''}</td></tr>`).join('')}</tbody></table>
-        <p class="hint">מקור שכבת המקור: משרד החקלאות, עדכון ${p.upd ? new Date(p.upd).toLocaleDateString('he-IL') : 'לא ידוע'}. נתונים שערכת נשמרים במכשיר הזה.</p>`;
+        <details class="acc"><summary>תאריכים והיסטוריית גידולים</summary>
+          ${dateItems.length ? `<dl>${dateItems.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
+          <table class="hist"><tbody>${hist.map((h) => `<tr><td class="yr">${h.year}</td><td>${esc(h.crop)}</td><td class="src">${h.src ? esc(h.src) : ''}</td></tr>`).join('')}</tbody></table>
+        </details>
+        <details class="acc"><summary>נתוני מקור (משרד החקלאות)</summary>
+          <dl>${ministryItems.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+          <p class="hint">מקור שכבת המקור: משרד החקלאות, עדכון ${p.upd ? new Date(p.upd).toLocaleDateString('he-IL') : 'לא ידוע'}. נתונים שערכת נשמרים במכשיר הזה.</p>
+        </details>`;
       document.getElementById('editBtn').addEventListener('click', () => { editing = true; renderCallout(); });
     } else {
       const o = overrides[p.n] || {};
@@ -213,6 +235,8 @@
           <input type="text" id="f-crop" value="${esc(crop)}"></label>
         <label class="fld">ענף
           <select id="f-branch">${BRANCHES.map((b) => `<option value="${esc(b)}" ${b === br ? 'selected' : ''}>${esc(BRANCH_LABEL[b])}</option>`).join('')}</select></label>
+        ${CUSTOM_FIELDS.map((f) => `<label class="fld">${esc(f.label)}
+          <input type="${f.type}" id="f-${f.key}" value="${esc((o && o[f.key]) || '')}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}></label>`).join('')}
         <h3>היסטוריית גידולים</h3>
         <table class="hist edit"><tbody id="histBody">${histRows}</tbody></table>
         <button type="button" class="btn small" id="histAdd">+ הוסף שנת גידול</button>
@@ -242,6 +266,10 @@
         if (name) entry.name = name;
         if (cropV && cropV !== p.crop) entry.crop = cropV;
         if (branchV !== p.branch) entry.branch = branchV;
+        for (const f of CUSTOM_FIELDS) {
+          const v = document.getElementById('f-' + f.key).value.trim();
+          if (v) entry[f.key] = v;
+        }
         entry.history = history;
         if (Object.keys(entry).length) overrides[p.n] = entry; else delete overrides[p.n];
         saveOverrides();

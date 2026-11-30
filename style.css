@@ -89,3 +89,10 @@ header h1 { font-size: 22px; margin: 8px 0 4px; }
 .ndvi-meta small { display: block; font-weight: 400; opacity: 0.75; font-size: 11.5px; }
 .badge { margin-inline-start: auto; background: #ff5a4d; color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
 .spark { width: 100%; height: 30px; margin-top: 8px; display: block; }
+
+/* progressive disclosure sections in parcel card */
+.id-pheno { margin: 4px 0 0; font-size: 14.5px; }
+details.acc { margin-top: 10px; border-top: 1px solid rgba(0,0,0,0.12); }
+details.acc summary { cursor: pointer; font-weight: 700; font-size: 14px; padding: 8px 2px 4px; list-style: none; }
+details.acc summary::before { content: '◂ '; font-size: 12px; }
+details.acc[open] summary::before { content: '▾ '; }
