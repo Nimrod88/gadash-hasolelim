@@ -224,6 +224,31 @@
       ndviHist = h; histLoading = false; renderCallout();
     }).catch(() => { ndviHist = {}; histLoading = false; });
   }
+  // ---- שורות שה"מ (פרסומי ההדרכה, pipeline יומי כותב shaham.json) ----
+  let shaham = null;
+  fetch('shaham.json').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    shaham = d; renderCallout();
+  }).catch(() => {});
+  // מיפוי גידול משויך -> מפתח במקור שה"מ (כולל זנים: 'חיטה תחמיץ' -> 'חיטה', 'ענבי יין' -> 'כרם')
+  const SHAHAM_MAP = [
+    [/חיטה/, 'חיטה'], [/שיבולת/, 'שיבולת שועל'], [/בקיה/, 'בקיה'], [/תירס/, 'תירס'],
+    [/אבוקדו/, 'אבוקדו'], [/ענב|כרם|גפן/, 'כרם'], [/אבטיח|מלון/, 'אבטיח'], [/קצח/, 'קצח'], [/מללי/, 'מללי'],
+  ];
+  function shahamKey(crop) {
+    if (!crop) return null;
+    for (const [re, k] of SHAHAM_MAP) if (re.test(crop)) return k;
+    return null;
+  }
+  function shahamBlock(p) {
+    const key = shahamKey(getCrop27(p));
+    const pubs = key && shaham && shaham.crops && shaham.crops[key];
+    if (!pubs || !pubs.length) return '';
+    const fmtD = (iso) => { try { return new Date(iso + 'T00:00:00').toLocaleDateString('he-IL'); } catch (e) { return iso; } };
+    return `<details class="acc shaham"><summary>מדריך שה״מ · ${esc(key)}</summary>
+      <ul class="shaham-list">${pubs.map((pub) => `<li><a href="${esc(pub.url)}" target="_blank" rel="noopener">${esc(pub.title)}</a> <span class="shdate">${esc(fmtD(pub.published))}</span></li>`).join('')}</ul>
+      <p class="hint">${esc(shaham.source || 'פרסומי שה"מ')} · הקישורים ישירות לאתר gov.il · עודכן ${esc(fmtD(shaham.updated || ''))}</p>
+    </details>`;
+  }
   function ndviOf(p) { return ndviData && ndviData.parcels && ndviData.parcels[p.n]; }
   function cropMedianNdvi(p) {
     if (!ndviData) return null;
@@ -368,6 +393,7 @@
         ${cropfix}
         ${phenoLine}
         ${ndviBlock(p)}
+        ${shahamBlock(p)}
         ${renderLogSection(p)}
         <details class="acc"><summary>תאריכים והיסטוריית גידולים</summary>
           ${dateItems.length ? `<dl>${dateItems.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}

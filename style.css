@@ -146,4 +146,9 @@ details.acc[open] summary::before { content: '▾ '; }
 /* bulk assign */
 #bulkText { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #ddd8cf; border-radius: 8px; margin-bottom: 6px; }
 .unc { color: #a35a00; }
+.shaham-list { margin: 4px 0 0; padding: 0 18px 0 0; }
+.shaham-list li { margin: 6px 0; font-size: 13.5px; line-height: 1.45; }
+.shaham-list a { color: #1d4ed8; text-decoration: none; }
+.shaham-list a:hover { text-decoration: underline; }
+.shdate { color: #8a857b; font-size: 12px; white-space: nowrap; }
 .logo { height: 46px; margin-bottom: 4px; }

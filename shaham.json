@@ -1,0 +1,162 @@
+{
+ "source": "פרסומי שה\"מ - שירות ההדרכה והמקצוע, משרד החקלאות",
+ "updated": "2026-11-30",
+ "crops": {
+  "חיטה": [
+   {
+    "title": "המלצות הגנת הצומח בחיטה, שעורה, שיבולת שועל וקטניות לאזור העמקים - אביב 2025",
+    "published": "2025-02-25",
+    "url": "https://www.gov.il/he/pages/plant-protection-in-field-crops"
+   },
+   {
+    "title": "המלצות לגידול חיטה למספוא",
+    "published": "2013-11-25",
+    "url": "https://www.gov.il/he/pages/moag-dapon-192"
+   },
+   {
+    "title": "גידול חיטה",
+    "published": "2026-08-04",
+    "url": "https://www.gov.il/he/pages/wheat-cultivation"
+   },
+   {
+    "title": "ממשק מיטבי לשימור קרקע בגידול חיטה ושעורה",
+    "published": "2025-08-11",
+    "url": "https://www.gov.il/he/pages/optimal-interface-for-soil-conservation-in-wheat-and-barley-cultivation"
+   },
+   {
+    "title": "בחינת השפעת האקרית Petrobia tunisiae על יבול הגרגרים בחיטה",
+    "published": "2024-07-24",
+    "url": "https://www.gov.il/he/pages/examining-the-effect-of-the-mite-petrobia-tunisiae-on-the-grain-yield-in-wheat"
+   }
+  ],
+  "שיבולת שועל": [
+   {
+    "title": "המלצות הגנת הצומח בחיטה, שעורה, שיבולת שועל וקטניות לאזור העמקים - אביב 2025",
+    "published": "2025-02-25",
+    "url": "https://www.gov.il/he/pages/plant-protection-in-field-crops"
+   }
+  ],
+  "בקיה": [
+   {
+    "title": "המלצות הגנת הצומח בחיטה, שעורה, שיבולת שועל וקטניות לאזור העמקים - אביב 2025",
+    "published": "2025-02-25",
+    "url": "https://www.gov.il/he/pages/plant-protection-in-field-crops"
+   },
+   {
+    "title": "המלצות לגידול בקיה למספוא",
+    "published": "2013-11-25",
+    "url": "https://www.gov.il/he/pages/moag-dapon-184"
+   }
+  ],
+  "תירס": [
+   {
+    "title": "תכשירי הדברה מורשים לשימוש בתירס מתוק בישראל 2024 (שוק מקומי)",
+    "published": "2024-05-27",
+    "url": "https://www.gov.il/he/pages/pesticides-are-authorized-for-use-on-sweet-corn"
+   },
+   {
+    "title": "הנחיות הגנת הצומח בתירס",
+    "published": "2026-07-21",
+    "url": "https://www.gov.il/he/pages/plant-protection-guidelines-for-corn"
+   },
+   {
+    "title": "גידול תירס צפוף לשחת איכותית",
+    "published": "2025-01-15",
+    "url": "https://www.gov.il/he/pages/dense-corn-growing"
+   },
+   {
+    "title": "הגדודנית הפולשת (Spodoptera frugiperda) בתירס",
+    "published": "2023-09-18",
+    "url": "https://www.gov.il/he/pages/spodoptera-frugiperda-2023"
+   },
+   {
+    "title": "תירס צפוף לתחמיץ ולשחת",
+    "published": "2013-11-25",
+    "url": "https://www.gov.il/he/pages/moag-dapon-188"
+   }
+  ],
+  "אבוקדו": [
+   {
+    "title": "הנחיות גידול למטע אבוקדו בשלוש שנותיו הראשונות",
+    "published": "2026-08-30",
+    "url": "https://www.gov.il/he/pages/growing-guidelines-avocado-orchard"
+   },
+   {
+    "title": "אבוקדו - המלצות לעונה - פברואר-מרס 2026",
+    "published": "2026-04-30",
+    "url": "https://www.gov.il/he/pages/avocado-recommendations-for-the-season"
+   },
+   {
+    "title": "מטעי עצי פרי סובטרופיים - המלצות לעונת הסתיו ספטמבר-נובמבר 2024",
+    "published": "2024-09-19",
+    "url": "https://www.gov.il/he/pages/subtropical-fruit-tree-plantations-2024"
+   },
+   {
+    "title": "מטעי עצי פרי סובטרופיים – המלצות לעונה (פברואר-מרס 2024)",
+    "published": "2024-02-20",
+    "url": "https://www.gov.il/he/pages/subtropical-tree-plantations-season2024"
+   },
+   {
+    "title": "מטעי עצי פרי סובטרופיים - המלצות",
+    "published": "2022-02-22",
+    "url": "https://www.gov.il/he/pages/subtropical-spring-recommendations"
+   }
+  ],
+  "כרם": [
+   {
+    "title": "תובנות מסיכום עונת כרם יין 2019",
+    "published": "2019-09-08",
+    "url": "https://www.gov.il/he/pages/moag-dapon-601"
+   },
+   {
+    "title": "המלצות כלליות לכיול מרססים בכרם מאכל",
+    "published": "2019-07-21",
+    "url": "https://www.gov.il/he/pages/moag-dapon-589"
+   },
+   {
+    "title": "המלצות כלליות לכיול מרססים בכרם מאכל",
+    "published": "2019-07-21",
+    "url": "https://www.gov.il/he/pages/general_recommendations_for_calibrating_sprayers_in_the_vineyard"
+   },
+   {
+    "title": "דף מידע והמלצות: טיפול בכרם היין המושבת, שמיטה 2014/15",
+    "published": "2015-01-07",
+    "url": "https://www.gov.il/he/pages/moag-dapon-299"
+   },
+   {
+    "title": "תכשירי ההדברה המורשים לשימוש בכרמים בישראל לשנת 2025 (שוק מקומי)",
+    "published": "2025-03-05",
+    "url": "https://www.gov.il/he/pages/authorized-pesticides-vineyards"
+   }
+  ],
+  "אבטיח": [
+   {
+    "title": "המלצות הגנת הצומח באבטיח",
+    "published": "2021-08-05",
+    "url": "https://www.gov.il/he/pages/watermelon-crop-protection-recommendations"
+   },
+   {
+    "title": "המלצות למגדלי אבטיחים, 2014",
+    "published": "2014-01-15",
+    "url": "https://www.gov.il/he/pages/moag-dapon-207"
+   },
+   {
+    "title": "תכשירים להדברת פגעים באבטיח - מרס 2025",
+    "published": "2025-05-08",
+    "url": "https://www.gov.il/he/pages/moag-dapon-657"
+   },
+   {
+    "title": "רשימת תכשירי הדברה באבטיח (שוק מקומי)",
+    "published": "2023-10-31",
+    "url": "https://www.gov.il/he/pages/atermelon-preparations"
+   },
+   {
+    "title": "גידול אבטיחים חסרי זרעים (סידלס)",
+    "published": "2023-09-28",
+    "url": "https://www.gov.il/he/pages/seedless-watermelon"
+   }
+  ],
+  "קצח": [],
+  "מללי": []
+ }
+}
