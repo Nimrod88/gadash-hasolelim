@@ -72,7 +72,7 @@
       if (!logOf(p.n).length) continue;
       any = true;
       const s = logSums(p.n);
-      const c = getCrop(p);
+      const c = getCrop27(p) || UNASSIGNED;
       const g = byCrop[c] = byCrop[c] || { n: 0, dunam: 0, cost: 0, income: 0 };
       g.n++; g.dunam += p.dunam; g.cost += s.cost; g.income += s.income;
     }
@@ -82,7 +82,7 @@
     const entries = logOf(p.n).slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     const s = logSums(p.n);
     const perDunam = p.dunam ? Math.round(s.profit / p.dunam) : 0;
-    const pl = planFor(getCrop(p));
+    const pl = planFor(getCrop27(p));
     const planLine = pl
       ? `<div class="logplan">צפי 2027 · ${esc(pl.crop)}: <b class="${pl.profitDunam < 0 ? 'neg' : ''}">${fmtIls(pl.profitDunam)}</b> לדונם <span class="nw">· לחלקה <b class="${pl.profitDunam < 0 ? 'neg' : ''}">${fmtIls(Math.round(pl.profitDunam * p.dunam))}</b></span></div>`
       : '';
@@ -157,6 +157,14 @@
   function getName(p) { const o = overrides[p.n]; return (o && o.name) || ''; }
   function getCrop(p) { const o = overrides[p.n]; return (o && o.crop) || p.crop; }
   function getBranch(p) { const o = overrides[p.n]; return (o && o.branch) || p.branch; }
+  // גידול עונת 2027: למטעים (כרם/זית/אבוקדו) נתון המשרד תקף; לענפים שנתיים נתון המשרד הוא היסטוריית רוטציה בלבד - ממתין לשיוך של נמרוד
+  const PERENNIAL_BRANCHES = ['מטעים'];
+  const UNASSIGNED = 'טרם שויך';
+  function getCrop27(p) {
+    const o = overrides[p.n];
+    if (o && o.crop) return o.crop;
+    return PERENNIAL_BRANCHES.includes(p.branch) ? p.crop : '';
+  }
   function getHistory(p) {
     const o = overrides[p.n];
     if (o && Array.isArray(o.history) && o.history.length) return o.history;
@@ -164,6 +172,34 @@
     return [{ year: new Date(p.upd || Date.now()).getFullYear(), crop: p.crop, src: 'משרד החקלאות' }];
   }
   function hasEdits() { return Object.keys(overrides).length > 0; }
+
+  function getWater(p) { const o = overrides[p.n]; return (o && o.water) || p.water; }
+
+  // עדכון חד-פעמי (30.11.2026, נמרוד): חלקות הזית עוקרו ונזרעה חיטה בעל לעונת 2027
+  const SEED_KEY = 'gadash-seed-v1';
+  const SEED_OLIVES = { 9: 2024, 23: 2019, 27: 2024, 35: 2026, 47: 2026, 52: 2013, 54: 2024, 57: 2024 };
+  (function applySeed() {
+    try {
+      if (localStorage.getItem(SEED_KEY)) return;
+      for (const [n, yr] of Object.entries(SEED_OLIVES)) {
+        const p = parcels.find((x) => x.n === Number(n));
+        if (!p || !/זית/.test(p.crop)) continue;
+        const o = overrides[n] = overrides[n] || {};
+        if (o.crop) continue;
+        o.crop = 'חיטה';
+        o.cropSrc = 'manual';
+        o.water = 'בעל';
+        o.branch = 'גד"ש';
+        if (!Array.isArray(o.history) || !o.history.length)
+          o.history = [
+            { year: 2027, crop: 'חיטה', src: 'עודכן ידנית - הזיתים עוקרו' },
+            { year: yr, crop: p.crop, src: 'משרד החקלאות' },
+          ];
+      }
+      saveOverrides();
+      localStorage.setItem(SEED_KEY, '1');
+    } catch (e) { /* storage blocked */ }
+  })();
 
   let view = { ...FULL };
   let sel = null;
@@ -191,7 +227,9 @@
   function ndviOf(p) { return ndviData && ndviData.parcels && ndviData.parcels[p.n]; }
   function cropMedianNdvi(p) {
     if (!ndviData) return null;
-    const vals = parcels.filter((q) => q.n !== p.n && getCrop(q) === getCrop(p))
+    const c27 = getCrop27(p);
+    // עמיתים: אותו גידול 2027 אם ידוע; אחרת אותו ענף
+    const vals = parcels.filter((q) => q.n !== p.n && (c27 ? getCrop27(q) === c27 : getBranch(q) === getBranch(p)))
       .map((q) => ndviOf(q)).filter((x) => x && x.ndvi != null).map((x) => x.ndvi)
       .sort((a, b) => a - b);
     return vals.length >= 2 ? vals[Math.floor(vals.length / 2)] : null;
@@ -283,6 +321,7 @@
     loadNdviHist();
     const nm = getName(p);
     const crop = getCrop(p);
+    const crop27 = getCrop27(p);
     const br = getBranch(p);
     const hist = getHistory(p).slice().sort((a, b) => b.year - a.year);
 
@@ -290,9 +329,10 @@
       const ov = overrides[p.n] || {};
       const ministryItems = [
         ['גידול (משרד)', p.crop],
-        ['ענף', BRANCH_LABEL[p.branch] || p.branch],
+        ['ענף (משרד)', BRANCH_LABEL[p.branch] || p.branch],
         ['שטח', `${fmt(p.dunam)} דונם`],
-        ['השקיה', p.water || 'לא צוין'],
+        ['השקיה (משרד)', p.water || 'לא צוין'],
+        ...(ov.water ? [['השקיה נוכחית', `${ov.water} · עודכן ידנית`]] : []),
         ['כיסוי', p.cover || 'לא צוין'],
         ['סוג חלקה', p.ptype || 'לא צוין'],
         ['עונה', p.type || 'לא צוין'],
@@ -313,8 +353,8 @@
           ? '<span class="cfsrc cf-plan">מתוכנית 2027 ✓</span>'
           : ov.crop
             ? '<span class="cfsrc cf-manual">עודכן ידנית</span>'
-            : '<span class="cfsrc cf-old">לפי משרד החקלאות · נתון ישן</span>';
-        const chips = PLAN_CHIPS.map((c) => `<button type="button" class="cfchip${getCrop(p) === c ? ' on' : ''}" data-crop="${esc(c)}">${esc(c)}</button>`).join('');
+            : '<span class="cfsrc cf-old">ממתין לשיוך · נתון המשרד = היסטוריית רוטציה</span>';
+        const chips = PLAN_CHIPS.map((c) => `<button type="button" class="cfchip${getCrop27(p) === c ? ' on' : ''}" data-crop="${esc(c)}">${esc(c)}</button>`).join('');
         cropfix = `<div class="cropfix">${srcTag}<div class="cfchips"><span>גידול 2027:</span>${chips}</div></div>`;
       }
       callout.innerHTML = `
@@ -322,7 +362,9 @@
           <h2>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''}</h2>
           <button type="button" class="btn" id="editBtn">✏️ עריכה</button>
         </div>
-        <p class="id-crop">גידול נוכחי: <strong>${esc(crop)}</strong></p>
+        ${crop27
+          ? `<p class="id-crop">גידול נוכחי: <strong>${esc(crop27)}</strong></p>`
+          : '<p class="id-crop">גידול 2027: <strong class="unc">טרם שויך</strong></p>'}
         ${cropfix}
         ${phenoLine}
         ${ndviBlock(p)}
@@ -434,7 +476,7 @@
   function renderRows() {
     rows.innerHTML = parcels.map((p) => {
       const nm = getName(p);
-      return `<tr data-n="${p.n}"><td class="num">${p.n}</td><td>${esc(getCrop(p))}${nm ? `<span class="rname">${esc(nm)}</span>` : ''}</td><td>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${p.water ? ' · ' + esc(p.water) : ''}</td><td class="area">${fmt(p.dunam)} דונם</td></tr>`;
+      return `<tr data-n="${p.n}"><td class="num">${p.n}</td><td>${getCrop27(p) ? esc(getCrop27(p)) : '<span class="unc">טרם שויך</span>'}${nm ? `<span class="rname">${esc(nm)}</span>` : ''}</td><td>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</td><td class="area">${fmt(p.dunam)} דונם</td></tr>`;
     }).join('');
   }
 
@@ -578,7 +620,7 @@
       // שיוך נוכחי של חלקות מול התוכנית (דונם)
       const assigned = {};
       for (const p of parcels) {
-        const pc = planFor(getCrop(p));
+        const pc = planFor(getCrop27(p));
         if (pc) assigned[pc.crop] = (assigned[pc.crop] || 0) + p.dunam;
       }
       const recRows = PLAN_CHIPS.map((name) => {
@@ -606,7 +648,7 @@
     lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa'].map(csvCell).join(','));
     for (const p of parcels)
       for (const e of logOf(p.n).slice().sort((a, b) => a.date.localeCompare(b.date)))
-        lines.push([p.n, getName(p), getCrop(p), BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || ''].map(csvCell).join(','));
+        lines.push([p.n, getName(p), getCrop27(p) || UNASSIGNED, BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || ''].map(csvCell).join(','));
     lines.push('');
     lines.push(csvCell('סיכום לפי גידול - תוכנית מול ביצוע'));
     lines.push(['גידול', 'חלקות', 'דונם', 'הוצאות \u20aa', 'הכנסות \u20aa', 'רווח \u20aa', 'רווח לדונם \u20aa', 'צפי 2027 \u20aa/דונם', 'פער \u20aa/דונם'].join(','));
@@ -635,6 +677,44 @@
     if (ndviData && ndviData.updated) t += ` · NDVI מ־${new Date(ndviData.updated).toLocaleDateString('he-IL')}`;
     document.getElementById('fact').textContent = t;
   }
+  // שיוך גידולים 2027 בבת אחת: "12 תירס" / "12: בקיה" בשורה
+  function matchPlanCrop(text) {
+    const t = text.trim();
+    if (!t) return null;
+    const exact = PLAN_CHIPS.find((c) => c === t);
+    if (exact) return { crop: exact };
+    if (t === 'חיטה') return { crop: 'חיטה' }; // גנרי לפני סיווג תת-סוג
+    const hits = PLAN_CHIPS.filter((c) => t.includes(c) || c.includes(t));
+    if (hits.length === 1) return { crop: hits[0] };
+    if (hits.length > 1) return { ambiguous: hits };
+    return null;
+  }
+  document.getElementById('bulkApply').addEventListener('click', () => {
+    const msg = document.getElementById('bulkMsg');
+    const lines = document.getElementById('bulkText').value.split(/\n+/);
+    let ok = 0;
+    const errs = [];
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t) continue;
+      const m = t.match(/^(\d{1,2})\s*[:,\-.]?\s*(.+)$/);
+      const p = m && parcels.find((x) => x.n === Number(m[1]));
+      if (!p) { errs.push(t); continue; }
+      const mc = matchPlanCrop(m[2]);
+      if (!mc || mc.ambiguous) { errs.push(t); continue; }
+      const o = overrides[p.n] = overrides[p.n] || {};
+      o.crop = mc.crop;
+      o.cropSrc = 'plan27';
+      ok++;
+    }
+    if (ok) {
+      saveOverrides();
+      renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason();
+    }
+    msg.textContent = (ok ? `שויכו ${ok} חלקות ✓` : 'לא שויכה אף חלקה') +
+      (errs.length ? ` · לא זוהו: ${errs.join(' ; ')}` : '');
+  });
+
   document.getElementById('exportCsvBtn').addEventListener('click', exportLogCsv);
   renderFact();
   renderSeason();

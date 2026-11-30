@@ -62,6 +62,13 @@
   <section class="data-tools">
     <h2 class="group">הנתונים שלי</h2>
     <p class="caption">עריכות (שמות חלקות, גידולים, תאריכים) ויומן הגידול נשמרים על המכשיר הזה בלבד. כדאי לייצא מדי פעם כגיבוי, ואפשר לייבא במכשיר אחר.</p>
+    <details class="acc" id="bulkAcc">
+      <summary>שיוך גידולים 2027 בבת אחת</summary>
+      <p class="hint">שורה לכל חלקה: מספר חלקה ואז שם הגידול. למשל:<br>2 חיטה תחמיץ<br>3 בקיה<br>5: תירס</p>
+      <textarea id="bulkText" rows="7" dir="rtl"></textarea>
+      <button type="button" class="btn primary" id="bulkApply">שייך את כולם</button>
+      <p class="hint" id="bulkMsg"></p>
+    </details>
     <button type="button" class="btn" id="exportBtn">ייצוא הכל (JSON)</button>
     <button type="button" class="btn" id="importBtn">ייבוא מקובץ</button>
     <button type="button" class="btn" id="exportCsvBtn">ייצוא יומן לאקסל (CSV)</button>

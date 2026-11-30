@@ -142,3 +142,7 @@ details.acc[open] summary::before { content: '▾ '; }
 .cfchip { font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 20px; border: 1px solid #ddd8cf; background: #fff; cursor: pointer; min-height: 30px; }
 .cfchip.on { background: #1d3a2a; color: #fff; border-color: #1d3a2a; }
 .sub-h { font-size: 14px; margin: 10px 2px 4px; }
+
+/* bulk assign */
+#bulkText { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #ddd8cf; border-radius: 8px; margin-bottom: 6px; }
+.unc { color: #a35a00; }
