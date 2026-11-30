@@ -85,10 +85,13 @@
     return vals.length >= 2 ? vals[Math.floor(vals.length / 2)] : null;
   }
   function ndviAnomaly(p) {
+    // conservative: only flag when peers with the same crop are clearly vegetated
+    // (median > 0.15) and this parcel is both absolutely bare (< 0.08) and at
+    // most half the peer median. Own-history drops arrive with stage-2 alerts.
     const d = ndviOf(p);
     if (!d || d.ndvi == null) return false;
     const m = cropMedianNdvi(p);
-    return m != null && m > 0.15 && d.ndvi < m * 0.75;
+    return m != null && m > 0.15 && d.ndvi < 0.08 && d.ndvi < m * 0.5;
   }
   function sparkline(n) {
     const h = ndviHist && ndviHist[n];
