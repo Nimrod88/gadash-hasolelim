@@ -146,3 +146,4 @@ details.acc[open] summary::before { content: '▾ '; }
 /* bulk assign */
 #bulkText { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #ddd8cf; border-radius: 8px; margin-bottom: 6px; }
 .unc { color: #a35a00; }
+.logo { height: 46px; margin-bottom: 4px; }
