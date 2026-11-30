@@ -42,6 +42,8 @@
   // מתאים שם גידול (של המשרד או ידני) לשורת תוכנית
   function planFor(cropName) {
     const c = cropName || '';
+    if (/חיטה/.test(c) && /תחמיץ/.test(c)) return PLAN27.crops[1];
+    if (/חיטה/.test(c) && /שחת/.test(c)) return PLAN27.crops[2];
     if (/חיטה/.test(c) && /גרעינים/.test(c)) return PLAN27.crops[3];
     if (/חיטה/.test(c)) return PLAN27.crops[0];
     if (/תירס/.test(c)) return PLAN27.crops[7];
@@ -52,6 +54,9 @@
     if (/ענב|עינב|כרם/.test(c)) return PLAN27.crops[9];
     return null;
   }
+  // גידולים לשיוך מהיר בכרטיס (צ'יפ אחד = גידול 2027)
+  const PLAN_CHIPS = ['חיטה תחמיץ', 'חיטה שחת', 'חיטה גרעינים', 'תירס', 'בקיה', 'קצח', 'שיבולת שועל', 'מללי'];
+  const ANNUAL_BRANCHES = ['גד"ש', 'ירקות', 'שונות', 'לא מעובד'];
   function logOf(n) { return log[n] || []; }
   function logSums(n) {
     let cost = 0, income = 0;
@@ -154,7 +159,8 @@
   function getBranch(p) { const o = overrides[p.n]; return (o && o.branch) || p.branch; }
   function getHistory(p) {
     const o = overrides[p.n];
-    if (o && Array.isArray(o.history)) return o.history;
+    if (o && Array.isArray(o.history) && o.history.length) return o.history;
+    if (o && o.crop) return [{ year: 2027, crop: o.crop, src: o.cropSrc === 'plan27' ? 'תוכנית 2027' : 'עודכן ידנית' }];
     return [{ year: new Date(p.upd || Date.now()).getFullYear(), crop: p.crop, src: 'משרד החקלאות' }];
   }
   function hasEdits() { return Object.keys(overrides).length > 0; }
@@ -283,7 +289,8 @@
     if (!editing) {
       const ov = overrides[p.n] || {};
       const ministryItems = [
-        ['ענף', BRANCH_LABEL[br] || br],
+        ['גידול (משרד)', p.crop],
+        ['ענף', BRANCH_LABEL[p.branch] || p.branch],
         ['שטח', `${fmt(p.dunam)} דונם`],
         ['השקיה', p.water || 'לא צוין'],
         ['כיסוי', p.cover || 'לא צוין'],
@@ -299,12 +306,24 @@
         if (v) dateItems.push([f.label, new Date(v + 'T00:00:00').toLocaleDateString('he-IL')]);
       }
       const phenoLine = ov.pheno ? `<p class="id-pheno">שלב פנולוגי: <strong>${esc(ov.pheno)}</strong></p>` : '';
+      // תג מקור הגידול + שיוך מהיר לתוכנית 2027 (נתוני המשרד בני 2-3 שנים, התוכנית עדכנית יותר)
+      let cropfix = '';
+      if (ANNUAL_BRANCHES.includes(br)) {
+        const srcTag = ov.cropSrc === 'plan27'
+          ? '<span class="cfsrc cf-plan">מתוכנית 2027 ✓</span>'
+          : ov.crop
+            ? '<span class="cfsrc cf-manual">עודכן ידנית</span>'
+            : '<span class="cfsrc cf-old">לפי משרד החקלאות · נתון ישן</span>';
+        const chips = PLAN_CHIPS.map((c) => `<button type="button" class="cfchip${getCrop(p) === c ? ' on' : ''}" data-crop="${esc(c)}">${esc(c)}</button>`).join('');
+        cropfix = `<div class="cropfix">${srcTag}<div class="cfchips"><span>גידול 2027:</span>${chips}</div></div>`;
+      }
       callout.innerHTML = `
         <div class="id-head">
           <h2>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''}</h2>
           <button type="button" class="btn" id="editBtn">✏️ עריכה</button>
         </div>
         <p class="id-crop">גידול נוכחי: <strong>${esc(crop)}</strong></p>
+        ${cropfix}
         ${phenoLine}
         ${ndviBlock(p)}
         ${renderLogSection(p)}
@@ -317,6 +336,13 @@
           <p class="hint">מקור שכבת המקור: משרד החקלאות, עדכון ${p.upd ? new Date(p.upd).toLocaleDateString('he-IL') : 'לא ידוע'}. נתונים שערכת נשמרים במכשיר הזה.</p>
         </details>`;
       document.getElementById('editBtn').addEventListener('click', () => { editing = true; renderCallout(); });
+      callout.querySelectorAll('.cfchip').forEach((btn) => btn.addEventListener('click', () => {
+        const o = overrides[p.n] = overrides[p.n] || {};
+        o.crop = btn.dataset.crop;
+        o.cropSrc = 'plan27';
+        saveOverrides();
+        renderCallout(); renderRows(); renderSeason();
+      }));
       document.getElementById('log-add').addEventListener('click', () => {
         const opEl = document.getElementById('log-op');
         const op = opEl.value.trim();
@@ -354,7 +380,7 @@
         <label class="fld">שם החלקה (אצלך)
           <input type="text" id="f-name" value="${esc(nm)}" placeholder="למשל: החלקה מעל הבריכה"></label>
         <label class="fld">גידול נוכחי
-          <input type="text" id="f-crop" value="${esc(crop)}"></label>
+          <input type="text" id="f-crop" list="planlist" value="${esc(crop)}"><datalist id="planlist">${PLAN_CHIPS.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
         <label class="fld">ענף
           <select id="f-branch">${BRANCHES.map((b) => `<option value="${esc(b)}" ${b === br ? 'selected' : ''}>${esc(BRANCH_LABEL[b])}</option>`).join('')}</select></label>
         ${CUSTOM_FIELDS.map((f) => `<label class="fld">${esc(f.label)}
@@ -386,7 +412,11 @@
         })).filter((h) => h.crop);
         const entry = {};
         if (name) entry.name = name;
-        if (cropV && cropV !== p.crop) entry.crop = cropV;
+        if (cropV && cropV !== p.crop) {
+          entry.crop = cropV;
+          const prev = overrides[p.n];
+          entry.cropSrc = prev && prev.crop === cropV ? prev.cropSrc : 'manual';
+        }
         if (branchV !== p.branch) entry.branch = branchV;
         for (const f of CUSTOM_FIELDS) {
           const v = document.getElementById('f-' + f.key).value.trim();
@@ -545,11 +575,29 @@
       rowsEl.innerHTML = '<tr><td class="hint">עוד אין רשומות ביומן. ברגע שמתחילים לרשום פעולות והוצאות, מופיעה כאן טבלת תוכנית מול ביצוע.</td></tr>';
     }
     if (planEl) {
+      // שיוך נוכחי של חלקות מול התוכנית (דונם)
+      const assigned = {};
+      for (const p of parcels) {
+        const pc = planFor(getCrop(p));
+        if (pc) assigned[pc.crop] = (assigned[pc.crop] || 0) + p.dunam;
+      }
+      const recRows = PLAN_CHIPS.map((name) => {
+        const pl = planFor(name);
+        const a = assigned[pl.crop] || 0;
+        const left = pl.dunam - a;
+        return `<tr${pl.sub ? ' class="sub"' : ''}><td>${pl.sub ? '↳ ' : ''}${esc(name)}</td><td class="area">${fmt(pl.dunam)}</td><td class="area">${a ? fmt(a) : '—'}</td><td class="area ${a && Math.abs(left) > pl.dunam * 0.15 ? 'neg' : ''}">${fmt(left)}</td></tr>`;
+      });
       const pr = PLAN27.crops.map((r) => `<tr${r.sub ? ' class="sub"' : ''}><td>${r.sub ? '↳ ' : ''}${esc(r.crop)}</td><td class="area">${fmt(r.dunam)}</td><td class="num">${r.yieldT ?? '—'}</td><td class="money">${r.price != null ? fmtIls(r.price) : '—'}</td><td class="money ${r.profitDunam < 0 ? 'neg' : 'pos'}">${fmtIls(r.profitDunam)}</td></tr>`);
-      planEl.innerHTML = `<table class="rows season plan"><tbody>
+      planEl.innerHTML = `<h3 class="sub-h">שיוך חלקות לתוכנית (דונם)</h3>
+      <table class="rows season plan"><tbody>
+        <tr class="hdr"><td>גידול</td><td>תוכנית</td><td>משויך כרגע</td><td>נותר לשייך</td></tr>${recRows.join('')}
+      </tbody></table>
+      <p class="hint">נתוני המשרד בני 2-3 שנים. מאשרים את הגידול האמיתי לעונה בלחיצה על צ'יפ בכרטיס של כל חלקה, והטבלה מתעדכנת.</p>
+      <h3 class="sub-h">כלכלת התוכנית</h3>
+      <table class="rows season plan"><tbody>
         <tr class="hdr"><td>גידול</td><td>דונם</td><td>תפוקה טון/דונם</td><td>מחיר ₪/טון</td><td>רווח צפוי ₪/דונם</td></tr>${pr.join('')}
       </tbody></table>
-      <p class="caption">שים לב: בתוכנית עצמה חיטה לגרעינים מופיעה בהפסד (−288 ₪ לדונם) ואילו חיטה תחמיץ ברווח (369 ₪). שווה לוודא מה באמת נזרע בכל חלקה ולעדכן את שם הגידול בעריכה.</p>`;
+      <p class="caption">המספרים בתוכנית עוד לא סופיים לפי נמרוד; כשהם נסגרים נעדכן. שים לב: חיטה לגרעינים מופיעה בהפסד (−288 ₪ לדונם) ואילו תחמיץ ברווח (369 ₪).</p>`;
     }
   }
   function csvCell(v) { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
