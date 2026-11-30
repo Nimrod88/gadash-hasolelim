@@ -47,11 +47,20 @@
     </table>
   </section>
 
+  <section id="seasonSec" hidden>
+    <h2 class="group">סיכום עונה - כלכלה לפי גידול</h2>
+    <table class="rows season">
+      <tbody id="seasonRows"></tbody>
+    </table>
+    <p class="caption">מחושב מהיומן שרשמת. "רווח" הוא הכנסות פחות הוצאות עד כה; הרווח הצפוי ישולב בהמשך מתוכנית 2027.</p>
+  </section>
+
   <section class="data-tools">
     <h2 class="group">הנתונים שלי</h2>
-    <p class="caption">עריכות (שמות חלקות, גידולים והיסטוריה) נשמרות על המכשיר הזה בלבד. כדאי לייצא מדי פעם כגיבוי, ואפשר לייבא במכשיר אחר.</p>
-    <button type="button" class="btn" id="exportBtn">ייצוא העריכות (JSON)</button>
+    <p class="caption">עריכות (שמות חלקות, גידולים, תאריכים) ויומן הגידול נשמרים על המכשיר הזה בלבד. כדאי לייצא מדי פעם כגיבוי, ואפשר לייבא במכשיר אחר.</p>
+    <button type="button" class="btn" id="exportBtn">ייצוא הכל (JSON)</button>
     <button type="button" class="btn" id="importBtn">ייבוא מקובץ</button>
+    <button type="button" class="btn" id="exportCsvBtn">ייצוא יומן לאקסל (CSV)</button>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </section>
 

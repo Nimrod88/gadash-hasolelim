@@ -96,3 +96,27 @@ details.acc { margin-top: 10px; border-top: 1px solid rgba(0,0,0,0.12); }
 details.acc summary { cursor: pointer; font-weight: 700; font-size: 14px; padding: 8px 2px 4px; list-style: none; }
 details.acc summary::before { content: '◂ '; font-size: 12px; }
 details.acc[open] summary::before { content: '▾ '; }
+
+/* grow log */
+.logsum { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; padding: 2px 2px 8px; }
+.logsum b { font-size: 13.5px; }
+.neg b, td.money.neg { color: #b3402f; }
+.pos b, td.money.pos { color: #2e7d32; }
+.logadd { display: grid; gap: 6px; margin-bottom: 8px; }
+.logadd input { font: inherit; font-size: 14.5px; padding: 8px 10px; border: 1px solid #ddd8cf; border-radius: 8px; background: #fff; min-height: 42px; width: 100%; box-sizing: border-box; }
+.logmoney { display: flex; gap: 6px; }
+.logmoney input { flex: 1; min-width: 0; }
+.logmoney .btn { flex: none; }
+.logrow { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-top: 1px dashed #e2ddd4; font-size: 13.5px; }
+.logrow .ld { color: #6b675f; min-width: 36px; font-variant-numeric: tabular-nums; }
+.logrow .lo { font-weight: 600; }
+.logrow .ln { flex: 1; color: #55524c; }
+.logrow .lm { margin-inline-start: auto; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.log-del { background: none; border: none; color: #b3402f; cursor: pointer; font-size: 14px; padding: 2px 6px; }
+
+/* season summary table */
+.season td { font-size: 13px; padding: 8px 6px; }
+.season tr.hdr td { font-weight: 700; color: #6b675f; font-size: 12px; border-bottom: 2px solid #ddd8cf; cursor: default; }
+.season tr.hdr:hover { background: none; }
+.season tr.tot td { font-weight: 800; border-top: 2px solid #ddd8cf; }
+.season td.money { text-align: left; direction: ltr; white-space: nowrap; font-variant-numeric: tabular-nums; }

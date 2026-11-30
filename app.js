@@ -14,6 +14,67 @@
     { key: 'emergence', label: 'תאריך נביטה', type: 'date' },
     { key: 'pheno', label: 'שלב פנולוגי (מתעדכן שבועית)', type: 'text', placeholder: 'למשל: נביטה, שני עלים, שיבולת' },
   ];
+
+  // ---- grow log (יומן גידול): operations + money per parcel ----
+  const LS_LOG = 'gadash-log-v1';
+  function loadLog() { try { const d = JSON.parse(localStorage.getItem(LS_LOG)); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch (e) { return {}; } }
+  function saveLog() { try { localStorage.setItem(LS_LOG, JSON.stringify(log)); } catch (e) { /* storage full/blocked */ } }
+  const log = loadLog(); // { [n]: [{id, date, op, note?, cost?, income?}] }
+  const DEFAULT_OPS = ['חריש', 'זריעה', 'פריסת טפטוף', 'השקיה', 'דישון', 'ריסוס קוטלי עשבים', 'ריסוס קוטלי מחלות', 'ריסוס קוטלי מזיקים', 'קטיף', 'איסוף'];
+  function logOf(n) { return log[n] || []; }
+  function logSums(n) {
+    let cost = 0, income = 0;
+    for (const e of logOf(n)) { cost += e.cost || 0; income += e.income || 0; }
+    return { cost, income, profit: income - cost };
+  }
+  const fmtIls = (v) => `${v < 0 ? '\u2212' : ''}${Math.abs(Math.round(v)).toLocaleString('he-IL')} \u20aa`;
+  const todayStr = () => new Date().toLocaleDateString('en-CA');
+  function seasonAgg() {
+    const byCrop = {};
+    let any = false;
+    for (const p of parcels) {
+      if (!logOf(p.n).length) continue;
+      any = true;
+      const s = logSums(p.n);
+      const c = getCrop(p);
+      const g = byCrop[c] = byCrop[c] || { n: 0, dunam: 0, cost: 0, income: 0 };
+      g.n++; g.dunam += p.dunam; g.cost += s.cost; g.income += s.income;
+    }
+    return { byCrop, any };
+  }
+  function renderLogSection(p) {
+    const entries = logOf(p.n).slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    const s = logSums(p.n);
+    const perDunam = p.dunam ? Math.round(s.profit / p.dunam) : 0;
+    return `
+    <details class="acc" id="logAcc"${entries.length ? ' open' : ''}>
+      <summary>יומן גידול${entries.length ? ` (${entries.length})` : ''}</summary>
+      <div class="logsum">
+        <span>הוצאות <b>${fmtIls(s.cost)}</b></span>
+        <span>הכנסות <b>${fmtIls(s.income)}</b></span>
+        <span class="${s.profit < 0 ? 'neg' : 'pos'}">רווח <b>${fmtIls(s.profit)}</b> (${fmtIls(perDunam)} לדונם)</span>
+      </div>
+      <div class="logadd">
+        <input type="date" id="log-date" value="${todayStr()}">
+        <input list="opslist" id="log-op" placeholder="פעולה (למשל חריש)">
+        <datalist id="opslist">${DEFAULT_OPS.map((o) => `<option value="${esc(o)}">`).join('')}</datalist>
+        <input type="text" id="log-note" placeholder="הערה (רשות)">
+        <div class="logmoney">
+          <input type="number" id="log-cost" placeholder="הוצאה \u20aa" min="0" inputmode="decimal">
+          <input type="number" id="log-income" placeholder="הכנסה \u20aa" min="0" inputmode="decimal">
+          <button type="button" class="btn primary" id="log-add">+ רשום</button>
+        </div>
+      </div>
+      ${entries.length ? `<div class="loglist">${entries.map((e) => `
+        <div class="logrow">
+          <span class="ld">${new Date(e.date + 'T00:00:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}</span>
+          <span class="lo">${esc(e.op)}</span>
+          ${e.note ? `<span class="ln">${esc(e.note)}</span>` : ''}
+          <span class="lm">${e.cost ? '\u2212' + fmtIls(e.cost) : ''}${e.cost && e.income ? ' · ' : ''}${e.income ? '+' + fmtIls(e.income) : ''}</span>
+          <button type="button" class="log-del" data-id="${e.id}" title="מחיקה">✕</button>
+        </div>`).join('')}</div>` : '<p class="hint">אין עדיין רשומות. רושמים כל פעולה בשטח ברגע שהיא קורית.</p>'}
+    </details>`;
+  }
   const PAD = 150;
   const FULL = { x: -PAD, y: -PAD, w: W + 2 * PAD, h: H + 2 * PAD };
   const MAXM = 20037508.342789244;
@@ -210,6 +271,7 @@
         <p class="id-crop">גידול נוכחי: <strong>${esc(crop)}</strong></p>
         ${phenoLine}
         ${ndviBlock(p)}
+        ${renderLogSection(p)}
         <details class="acc"><summary>תאריכים והיסטוריית גידולים</summary>
           ${dateItems.length ? `<dl>${dateItems.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
           <table class="hist"><tbody>${hist.map((h) => `<tr><td class="yr">${h.year}</td><td>${esc(h.crop)}</td><td class="src">${h.src ? esc(h.src) : ''}</td></tr>`).join('')}</tbody></table>
@@ -219,6 +281,30 @@
           <p class="hint">מקור שכבת המקור: משרד החקלאות, עדכון ${p.upd ? new Date(p.upd).toLocaleDateString('he-IL') : 'לא ידוע'}. נתונים שערכת נשמרים במכשיר הזה.</p>
         </details>`;
       document.getElementById('editBtn').addEventListener('click', () => { editing = true; renderCallout(); });
+      document.getElementById('log-add').addEventListener('click', () => {
+        const opEl = document.getElementById('log-op');
+        const op = opEl.value.trim();
+        if (!op) { opEl.focus(); return; }
+        const entry = {
+          id: Date.now(),
+          date: document.getElementById('log-date').value || todayStr(),
+          op,
+        };
+        const note = document.getElementById('log-note').value.trim();
+        const cost = Number(document.getElementById('log-cost').value) || 0;
+        const income = Number(document.getElementById('log-income').value) || 0;
+        if (note) entry.note = note;
+        if (cost) entry.cost = cost;
+        if (income) entry.income = income;
+        (log[p.n] = log[p.n] || []).push(entry);
+        saveLog(); renderCallout(); renderSeason();
+      });
+      callout.querySelectorAll('.log-del').forEach((b) => b.addEventListener('click', () => {
+        const id = Number(b.dataset.id);
+        log[p.n] = logOf(p.n).filter((e) => e.id !== id);
+        if (!log[p.n].length) delete log[p.n];
+        saveLog(); renderCallout(); renderSeason();
+      }));
     } else {
       const o = overrides[p.n] || {};
       const histRows = hist.map((h, i) => `
@@ -315,7 +401,7 @@
 
   // ---- export / import overrides ----
   document.getElementById('exportBtn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(overrides, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: 2, overrides, log }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'gadash-hasolelim-edits.json';
@@ -332,10 +418,16 @@
       try {
         const data = JSON.parse(r.result);
         if (data && typeof data === 'object' && !Array.isArray(data)) {
+          const ov = data.version === 2 ? (data.overrides || {}) : data; // v1 files are bare overrides
           Object.keys(overrides).forEach((k) => delete overrides[k]);
-          Object.assign(overrides, data);
+          Object.assign(overrides, ov);
+          if (data.version === 2 && data.log && typeof data.log === 'object') {
+            Object.keys(log).forEach((k) => delete log[k]);
+            Object.assign(log, data.log);
+            saveLog();
+          }
           saveOverrides();
-          renderLegend(); renderMap(); renderCallout(); renderRows();
+          renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason();
           alert('הנתונים יובאו בהצלחה');
         } else { alert('קובץ לא תקין'); }
       } catch (e) { alert('קובץ לא תקין'); }
@@ -385,12 +477,55 @@
   document.getElementById('zout').addEventListener('click', () => zoom(1.6));
   document.getElementById('zreset').addEventListener('click', () => { view = { ...FULL }; sel = null; editing = false; renderMap(); renderCallout(); });
 
+  function renderSeason() {
+    const sec = document.getElementById('seasonSec');
+    const rowsEl = document.getElementById('seasonRows');
+    if (!sec || !rowsEl) return;
+    const { byCrop, any } = seasonAgg();
+    if (!any) { sec.hidden = true; return; }
+    sec.hidden = false;
+    const tot = { n: 0, dunam: 0, cost: 0, income: 0 };
+    const rows = Object.keys(byCrop).sort().map((c) => {
+      const g = byCrop[c];
+      tot.n += g.n; tot.dunam += g.dunam; tot.cost += g.cost; tot.income += g.income;
+      const profit = g.income - g.cost;
+      return `<tr><td>${esc(c)}</td><td class="num">${g.n}</td><td class="area">${fmt(g.dunam)}</td><td class="money">${fmtIls(g.cost)}</td><td class="money">${fmtIls(g.income)}</td><td class="money ${profit < 0 ? 'neg' : 'pos'}">${fmtIls(profit)}</td><td class="money ${profit < 0 ? 'neg' : 'pos'}">${fmtIls(Math.round(profit / g.dunam))}</td></tr>`;
+    });
+    const tp = tot.income - tot.cost;
+    rows.push(`<tr class="tot"><td>סה״כ</td><td class="num">${tot.n}</td><td class="area">${fmt(tot.dunam)}</td><td class="money">${fmtIls(tot.cost)}</td><td class="money">${fmtIls(tot.income)}</td><td class="money ${tp < 0 ? 'neg' : 'pos'}">${fmtIls(tp)}</td><td class="money ${tp < 0 ? 'neg' : 'pos'}">${fmtIls(Math.round(tp / tot.dunam))}</td></tr>`);
+    rowsEl.innerHTML = `<tr class="hdr"><td>גידול</td><td>חלקות</td><td>דונם</td><td>הוצאות</td><td>הכנסות</td><td>רווח</td><td>רווח לדונם</td></tr>` + rows.join('');
+  }
+  function csvCell(v) { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function exportLogCsv() {
+    const lines = [];
+    lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa'].map(csvCell).join(','));
+    for (const p of parcels)
+      for (const e of logOf(p.n).slice().sort((a, b) => a.date.localeCompare(b.date)))
+        lines.push([p.n, getName(p), getCrop(p), BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || ''].map(csvCell).join(','));
+    lines.push('');
+    lines.push(csvCell('סיכום לפי גידול'));
+    lines.push(['גידול', 'חלקות', 'דונם', 'הוצאות \u20aa', 'הכנסות \u20aa', 'רווח \u20aa', 'רווח לדונם \u20aa'].join(','));
+    const { byCrop } = seasonAgg();
+    for (const c of Object.keys(byCrop).sort()) {
+      const g = byCrop[c], profit = g.income - g.cost;
+      lines.push([c, g.n, g.dunam.toFixed(1), g.cost, g.income, profit, Math.round(profit / g.dunam)].join(','));
+    }
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'gadash-yoman-' + todayStr() + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
   function renderFact() {
     let t = `${parcels.length} חלקות, כ-${Math.round(total).toLocaleString('he-IL')} דונם`;
     if (ndviData && ndviData.updated) t += ` · NDVI מ־${new Date(ndviData.updated).toLocaleDateString('he-IL')}`;
     document.getElementById('fact').textContent = t;
   }
+  document.getElementById('exportCsvBtn').addEventListener('click', exportLogCsv);
   renderFact();
+  renderSeason();
   renderLegend(); renderMap(); renderRows();
 
   // deep link: #p=12 selects parcel 12, #p=12,e opens its edit form
