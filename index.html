@@ -26,12 +26,13 @@
   <section>
     <h2 class="group">המפה</h2>
     <div class="hs-legend" id="legend"></div>
-    <div class="hs-map">
+    <div class="hs-map" id="mapwrap">
       <svg id="map" role="img" aria-label="מפת גבולות החלקות של הסוללים על רקע תצלום לוויין"></svg>
       <div class="hs-zoom">
         <button type="button" id="zin" aria-label="הגדלה">+</button>
         <button type="button" id="zout" aria-label="הקטנה">−</button>
         <button type="button" id="zreset">איפוס</button>
+        <button type="button" id="fsbtn">⛶ מסך מלא</button>
       </div>
       <div class="hs-attr">תצלום לוויין © Esri, Maxar, Earthstar Geographics</div>
     </div>
@@ -44,6 +45,14 @@
     <table class="rows">
       <tbody id="rows"></tbody>
     </table>
+  </section>
+
+  <section class="data-tools">
+    <h2 class="group">הנתונים שלי</h2>
+    <p class="caption">עריכות (שמות חלקות, גידולים והיסטוריה) נשמרות על המכשיר הזה בלבד. כדאי לייצא מדי פעם כגיבוי, ואפשר לייבא במכשיר אחר.</p>
+    <button type="button" class="btn" id="exportBtn">ייצוא העריכות (JSON)</button>
+    <button type="button" class="btn" id="importBtn">ייבוא מקובץ</button>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
   </section>
 
   <footer class="closing">מקור הגבולות והנתונים: שכבת החלקות החקלאיות של משרד החקלאות וביטחון המזון, ישוב "הסוללים", נשלף ב-27.11.2026. רקע לווייני: Esri World Imagery. הנתונים מעורבים ומתעדכנים לכל חלקה בנפרד, ואינם ראיה לזכויות בקרקע.</footer>
