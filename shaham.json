@@ -157,6 +157,87 @@
    }
   ],
   "קצח": [],
-  "מללי": []
+  "מללי": [],
+  "בוטנים": [
+   {
+    "title": "המלצות לבדיקות קרקע בגן הנוי",
+    "published": "2023-07-31",
+    "url": "https://www.gov.il/he/pages/soil-test-ornamental-garden"
+   },
+   {
+    "title": "המלצות לשימוש בתכשירי הדברה בשטחי גינון ציבוריים ובגינות ביתיות",
+    "published": "2022-09-18",
+    "url": "https://www.gov.il/he/pages/pesticides-in-gardening-areas"
+   },
+   {
+    "title": "המלצות לבדיקות קרקע ודישון בגן נוי",
+    "published": "2014-02-26",
+    "url": "https://www.gov.il/he/pages/moag-dapon-225"
+   },
+   {
+    "title": "חדקונית הדקל האדומה בנוי - נובמבר 2026",
+    "published": "2026-11-15",
+    "url": "https://www.gov.il/he/pages/rhynchophorus-ferrugineus-11-26"
+   },
+   {
+    "title": "כחליל הציקס - מזיק חדש ומשמעותי בגן הנוי",
+    "published": "2026-09-24",
+    "url": "https://www.gov.il/he/pages/chilades-pandava"
+   }
+  ],
+  "כותנה": [
+   {
+    "title": "הנחיות לגידול כותנה לקראת שילוך וקטיף, אוגוסט 2020",
+    "published": "2020-08-20",
+    "url": "https://www.gov.il/he/pages/cotton_growing_guidelines"
+   },
+   {
+    "title": "הנחיות לגידול כותנה",
+    "published": "2015-08-16",
+    "url": "https://www.gov.il/he/pages/moag-dapon-343"
+   },
+   {
+    "title": "הנחיות לעונה בגידול כותנה - עונת 2009",
+    "published": "2013-07-17",
+    "url": "https://www.gov.il/he/pages/moag-dapon-079"
+   },
+   {
+    "title": "הנחיות לעונה לגידול כותנה - עונת 2010",
+    "published": "2013-07-17",
+    "url": "https://www.gov.il/he/pages/moag-dapon-078"
+   },
+   {
+    "title": "שימוש בתוצרי הלוואי של כותנה להזנת בקר לחלב",
+    "published": "2022-11-29",
+    "url": "https://www.gov.il/he/pages/using-the-by-products-of-cotton-to-feed-cattle-for-milk"
+   }
+  ],
+  "עגבניות": [
+   {
+    "title": "גידול עגבניות בעונת הסתיו-חורף",
+    "published": "2017-08-31",
+    "url": "https://www.gov.il/he/pages/moag-dapon-475"
+   },
+   {
+    "title": "המלצות השקיה, דישון ובקרה לגידול עגבניות במצע מנותק בבתי צמיחה בעמק המעיינות",
+    "published": "2017-07-30",
+    "url": "https://www.gov.il/he/pages/moag-dapon-472"
+   },
+   {
+    "title": "תכשירי הדברה מורשים לשימוש בעגבניות לתעשייה 2026 (שוק מקומי)",
+    "published": "2025-12-10",
+    "url": "https://www.gov.il/he/pages/pesticides-are-authorized-for-use-on-tomatoes"
+   },
+   {
+    "title": "תכשירי הדברה מורשים לשימוש בעגבניות המיועדות ליצוא - 2025/6",
+    "published": "2025-11-25",
+    "url": "https://www.gov.il/he/pages/pesticides-for-export-in-tomatoes"
+   },
+   {
+    "title": "תכשירים להדברת פגעים בעגבניות למאכל (שוק מקומי)",
+    "published": "2023-08-31",
+    "url": "https://www.gov.il/he/pages/pesticides-for-tomatoes"
+   }
+  ]
  }
 }

@@ -12,7 +12,8 @@ MCP = "https://shaham-mcp.ariw96.workers.dev/mcp"
 
 # Crops relevant to HaSolelim field crops (current + 2027 plan).
 # crop_overview resolves these Hebrew names against the publications corpus.
-CROPS = ["חיטה", "שיבולת שועל", "בקיה", "תירס", "אבוקדו", "כרם", "אבטיח", "קצח", "מללי"]
+CROPS = ["חיטה", "שיבולת שועל", "בקיה", "תירס", "אבוקדו", "כרם", "אבטיח", "קצח", "מללי",
+         "בוטנים", "כותנה", "עגבניות"]  # last three: future-season candidates Nimrod named
 MAX_PER_CROP = 5
 
 # Per-crop title filters: HaSolelim's 'כרם' key is the wine vineyard (the olive

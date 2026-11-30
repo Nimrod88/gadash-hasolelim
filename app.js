@@ -56,6 +56,12 @@
   }
   // גידולים לשיוך מהיר בכרטיס (צ'יפ אחד = גידול 2027)
   const PLAN_CHIPS = ['חיטה תחמיץ', 'חיטה שחת', 'חיטה גרעינים', 'תירס', 'בקיה', 'קצח', 'שיבולת שועל', 'מללי'];
+  // גידולים מותאמים אישית מעבר לתוכנית 2027 (למשל בוטנים/כותנה/עגבניות לתעשייה בעונות הבאות) - נשמרים במכשיר ובייצוא JSON
+  const LS_CROPS = 'gadash-crops-v1';
+  let customCrops = [];
+  try { const c = JSON.parse(localStorage.getItem(LS_CROPS)); if (Array.isArray(c)) customCrops = c.filter((x) => typeof x === 'string' && x.trim()); } catch (e) { /* fresh */ }
+  function saveCrops() { try { localStorage.setItem(LS_CROPS, JSON.stringify(customCrops)); } catch (e) { /* storage blocked */ } }
+  function cropPool() { return PLAN_CHIPS.concat(customCrops.filter((c) => !PLAN_CHIPS.includes(c))); }
   const ANNUAL_BRANCHES = ['גד"ש', 'ירקות', 'שונות', 'לא מעובד'];
   function logOf(n) { return log[n] || []; }
   function logSums(n) {
@@ -233,6 +239,7 @@
   const SHAHAM_MAP = [
     [/חיטה/, 'חיטה'], [/שיבולת/, 'שיבולת שועל'], [/בקיה/, 'בקיה'], [/תירס/, 'תירס'],
     [/אבוקדו/, 'אבוקדו'], [/ענב|כרם|גפן/, 'כרם'], [/אבטיח|מלון/, 'אבטיח'], [/קצח/, 'קצח'], [/מללי/, 'מללי'],
+    [/בוטנים|אגוזי אדמה/, 'בוטנים'], [/כותנה/, 'כותנה'], [/עגבני/, 'עגבניות'],
   ];
   function shahamKey(crop) {
     if (!crop) return null;
@@ -379,8 +386,9 @@
           : ov.crop
             ? '<span class="cfsrc cf-manual">עודכן ידנית</span>'
             : '<span class="cfsrc cf-old">ממתין לשיוך · נתון המשרד = היסטוריית רוטציה</span>';
-        const chips = PLAN_CHIPS.map((c) => `<button type="button" class="cfchip${getCrop27(p) === c ? ' on' : ''}" data-crop="${esc(c)}">${esc(c)}</button>`).join('');
-        cropfix = `<div class="cropfix">${srcTag}<div class="cfchips"><span>גידול 2027:</span>${chips}</div></div>`;
+        const chips = cropPool().map((c) => `<button type="button" class="cfchip${getCrop27(p) === c ? ' on' : ''}" data-crop="${esc(c)}">${esc(c)}</button>`).join('');
+        const addCtl = `<button type="button" class="cfchip cfadd" id="cfAddBtn">+ גידול אחר</button><span class="cfaddwrap" id="cfAddWrap" hidden><input type="text" id="cfAddName" placeholder="שם הגידול (למשל: בוטנים)" enterkeyhint="done"><button type="button" class="btn" id="cfAddGo">הוסף ושייך</button></span>`;
+        cropfix = `<div class="cropfix">${srcTag}<div class="cfchips"><span>גידול 2027:</span>${chips}${addCtl}</div></div>`;
       }
       callout.innerHTML = `
         <div class="id-head">
@@ -404,13 +412,35 @@
           <p class="hint">מקור שכבת המקור: משרד החקלאות, עדכון ${p.upd ? new Date(p.upd).toLocaleDateString('he-IL') : 'לא ידוע'}. נתונים שערכת נשמרים במכשיר הזה.</p>
         </details>`;
       document.getElementById('editBtn').addEventListener('click', () => { editing = true; renderCallout(); });
-      callout.querySelectorAll('.cfchip').forEach((btn) => btn.addEventListener('click', () => {
+      callout.querySelectorAll('.cfchip[data-crop]').forEach((btn) => btn.addEventListener('click', () => {
         const o = overrides[p.n] = overrides[p.n] || {};
         o.crop = btn.dataset.crop;
         o.cropSrc = 'plan27';
         saveOverrides();
         renderCallout(); renderRows(); renderSeason();
       }));
+      const cfAddBtn = document.getElementById('cfAddBtn');
+      if (cfAddBtn) {
+        cfAddBtn.addEventListener('click', () => {
+          cfAddBtn.hidden = true;
+          const w = document.getElementById('cfAddWrap');
+          w.hidden = false;
+          document.getElementById('cfAddName').focus();
+        });
+        const doAddCrop = () => {
+          const inp = document.getElementById('cfAddName');
+          const name = inp.value.trim().replace(/\s+/g, ' ');
+          if (!name) { inp.focus(); return; }
+          if (!cropPool().includes(name)) { customCrops.push(name); saveCrops(); }
+          const o = overrides[p.n] = overrides[p.n] || {};
+          o.crop = name;
+          o.cropSrc = PLAN_CHIPS.includes(name) ? 'plan27' : 'manual';
+          saveOverrides();
+          renderCallout(); renderRows(); renderSeason();
+        };
+        document.getElementById('cfAddGo').addEventListener('click', doAddCrop);
+        document.getElementById('cfAddName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doAddCrop(); } });
+      }
       document.getElementById('log-add').addEventListener('click', () => {
         const opEl = document.getElementById('log-op');
         const op = opEl.value.trim();
@@ -448,7 +478,7 @@
         <label class="fld">שם החלקה (אצלך)
           <input type="text" id="f-name" value="${esc(nm)}" placeholder="למשל: החלקה מעל הבריכה"></label>
         <label class="fld">גידול נוכחי
-          <input type="text" id="f-crop" list="planlist" value="${esc(crop)}"><datalist id="planlist">${PLAN_CHIPS.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+          <input type="text" id="f-crop" list="planlist" value="${esc(crop)}"><datalist id="planlist">${cropPool().map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
         <label class="fld">ענף
           <select id="f-branch">${BRANCHES.map((b) => `<option value="${esc(b)}" ${b === br ? 'selected' : ''}>${esc(BRANCH_LABEL[b])}</option>`).join('')}</select></label>
         ${CUSTOM_FIELDS.map((f) => `<label class="fld">${esc(f.label)}
@@ -535,7 +565,7 @@
 
   // ---- export / import overrides ----
   document.getElementById('exportBtn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: 2, overrides, log }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: 2, overrides, log, crops: customCrops }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'gadash-hasolelim-edits.json';
@@ -559,6 +589,13 @@
             Object.keys(log).forEach((k) => delete log[k]);
             Object.assign(log, data.log);
             saveLog();
+          }
+          if (Array.isArray(data.crops)) {
+            for (const c of data.crops) {
+              const t = typeof c === 'string' ? c.trim() : '';
+              if (t && !cropPool().includes(t)) customCrops.push(t);
+            }
+            saveCrops();
           }
           saveOverrides();
           renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason();
@@ -707,11 +744,12 @@
   function matchPlanCrop(text) {
     const t = text.trim();
     if (!t) return null;
-    const exact = PLAN_CHIPS.find((c) => c === t);
-    if (exact) return { crop: exact };
+    const pool = cropPool();
+    const exact = pool.find((c) => c === t);
+    if (exact) return { crop: exact, custom: !PLAN_CHIPS.includes(exact) };
     if (t === 'חיטה') return { crop: 'חיטה' }; // גנרי לפני סיווג תת-סוג
-    const hits = PLAN_CHIPS.filter((c) => t.includes(c) || c.includes(t));
-    if (hits.length === 1) return { crop: hits[0] };
+    const hits = pool.filter((c) => t.includes(c) || c.includes(t));
+    if (hits.length === 1) return { crop: hits[0], custom: !PLAN_CHIPS.includes(hits[0]) };
     if (hits.length > 1) return { ambiguous: hits };
     return null;
   }
@@ -730,7 +768,7 @@
       if (!mc || mc.ambiguous) { errs.push(t); continue; }
       const o = overrides[p.n] = overrides[p.n] || {};
       o.crop = mc.crop;
-      o.cropSrc = 'plan27';
+      o.cropSrc = mc.custom ? 'manual' : 'plan27';
       ok++;
     }
     if (ok) {
