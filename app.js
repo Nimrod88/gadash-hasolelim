@@ -124,15 +124,23 @@
         </div>`).join('')}</div>` : '<p class="hint">אין עדיין רשומות. רושמים כל פעולה בשטח ברגע שהיא קורית.</p>'}
     </details>`;
   }
+  const MINW = 100; // מטר מינימלי בחלון (זום מקסימלי)
   const PAD = 150;
   const FULL = { x: -PAD, y: -PAD, w: W + 2 * PAD, h: H + 2 * PAD };
   const MAXM = 20037508.342789244;
   const WORLD = 2 * MAXM;
-  const tileUrl = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+  // תצלום אוויר: Esri World Imagery Wayback. מהדורת נוב׳ 2024 חדה בהרבה באזור מהמהדורה העדכנית (ינו׳ 2026).
+  // ברירת המחדל חדה; ניתן להחליף ל"עדכני". זום מקורי מקסימלי באזור: 18 (מעבר לכך מוגדל, ללא ריבועים אפורים).
+  const BASEMAPS = {
+    sharp: { label: 'תצלום חד (נוב׳ 2024)', url: (z, x, y) => `https://wayback.maptiles.arcgis.com/arcgis/rest/services/world_imagery/mapserver/tile/49849/${z}/${y}/${x}` },
+    recent: { label: 'תצלום עדכני (ינו׳ 2026)', url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}` },
+  };
+  let baseKey = (function () { try { const k = localStorage.getItem('gadash-basemap-v1'); return BASEMAPS[k] ? k : 'sharp'; } catch (e) { return 'sharp'; } })();
+  const tileUrl = (z, x, y) => BASEMAPS[baseKey].url(z, x, y);
   const LS_KEY = 'gadash-overrides-v1';
 
   function tilesFor(view) {
-    const z = Math.min(19, Math.max(3, Math.ceil(Math.log2((WORLD * 6) / view.w))));
+    const z = Math.min(18, Math.max(3, Math.ceil(Math.log2((WORLD * 6) / view.w))));
     const S = WORLD / Math.pow(2, z);
     const x0 = view.x + ORIGIN_X, x1 = x0 + view.w;
     const y1 = ORIGIN_Y_MAX - view.y, y0 = y1 - view.h;
@@ -345,7 +353,7 @@
     const halo = `paint-order:stroke;stroke:rgba(0,0,0,0.8);stroke-width:${fs / 4};stroke-linejoin:round`;
     let s = '';
     for (const t of tilesFor(view))
-      s += `<image href="${t.url}" x="${t.x}" y="${t.y}" width="${t.s}" height="${t.s}" preserveAspectRatio="none"/>`;
+      s += `<image href="${t.url}" x="${t.x}" y="${t.y}" width="${t.s * 1.004}" height="${t.s * 1.004}" preserveAspectRatio="none"/>`;
     for (const p of parcels) {
       const br = getBranch(p);
       if (hidden.includes(br)) continue;
@@ -576,7 +584,7 @@
   function zoom(f, cx, cy) {
     cx = cx === undefined ? view.x + view.w / 2 : cx;
     cy = cy === undefined ? view.y + view.h / 2 : cy;
-    const w = Math.min(Math.max(view.w * f, 150), FULL.w), h = w * (FULL.h / FULL.w);
+    const w = Math.min(Math.max(view.w * f, MINW), FULL.w), h = w * (FULL.h / FULL.w);
     view = { x: cx - ((cx - view.x) / view.w) * w, y: cy - ((cy - view.y) / view.h) * w, w, h };
     renderMap();
   }
@@ -644,9 +652,33 @@
     r.readAsText(f);
   });
 
-  svg.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; svg.setPointerCapture(e.pointerId); });
+  // מצביעים פעילים: אצבע אחת = גרירה, שתיים = צביטה (זום) + גרירה
+  const ptrs = new Map();
+  let pinch = null;
+  const svgPt = (cx, cy) => { const r = svg.getBoundingClientRect(); return { x: view.x + ((cx - r.left) / r.width) * view.w, y: view.y + ((cy - r.top) / r.height) * view.h }; };
+  function pinchState() {
+    const [p1, p2] = [...ptrs.values()];
+    return { d: Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1, mx: (p1.x + p2.x) / 2, my: (p1.y + p2.y) / 2 };
+  }
+  svg.addEventListener('pointerdown', (e) => {
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { svg.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, moved: false };
+    else if (ptrs.size === 2) { if (drag) drag.moved = true; else drag = { x: 0, y: 0, moved: true }; pinch = pinchState(); }
+  });
   svg.addEventListener('pointermove', (e) => {
-    if (!drag) return;
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size >= 2 && pinch) {
+      const cur = pinchState(), r = svg.getBoundingClientRect();
+      const anchor = svgPt(pinch.mx, pinch.my);
+      const w = Math.min(Math.max(view.w * (pinch.d / cur.d), MINW), FULL.w), h = w * (FULL.h / FULL.w);
+      view = { x: anchor.x - ((cur.mx - r.left) / r.width) * w, y: anchor.y - ((cur.my - r.top) / r.height) * h, w, h };
+      pinch = cur; drag.moved = true;
+      renderMap();
+      return;
+    }
+    if (!drag || ptrs.size !== 1) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 5) return;
     drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
@@ -654,9 +686,15 @@
     view = { ...view, x: view.x - (dx / r.width) * view.w, y: view.y - (dy / r.width) * view.w };
     renderMap();
   });
-  const endDrag = () => { setTimeout(() => { drag = null; }, 0); };
+  const endDrag = (e) => {
+    if (e && e.pointerId !== undefined) ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) pinch = null;
+    if (ptrs.size === 1) { const [p] = [...ptrs.values()]; if (drag) { drag.x = p.x; drag.y = p.y; } }
+    if (ptrs.size === 0) setTimeout(() => { drag = null; }, 0);
+  };
   svg.addEventListener('pointerup', endDrag);
-  svg.addEventListener('pointerleave', endDrag);
+  svg.addEventListener('pointercancel', endDrag);
+  svg.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') endDrag(e); });
   svg.addEventListener('click', (e) => { const t = e.target.closest('path[data-n]'); if (t) pick(Number(t.dataset.n)); });
   svg.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -681,6 +719,14 @@
     callout.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
 
+  const baseBtn = document.getElementById('basebtn');
+  const setBaseBtn = () => { baseBtn.textContent = baseKey === 'sharp' ? 'תצלום: חד 2024' : 'תצלום: עדכני 2026'; };
+  setBaseBtn();
+  baseBtn.addEventListener('click', () => {
+    baseKey = baseKey === 'sharp' ? 'recent' : 'sharp';
+    try { localStorage.setItem('gadash-basemap-v1', baseKey); } catch (e) { /* ignore */ }
+    setBaseBtn(); renderMap();
+  });
   document.getElementById('zin').addEventListener('click', () => zoom(0.6));
   document.getElementById('zout').addEventListener('click', () => zoom(1.6));
   document.getElementById('zreset').addEventListener('click', () => { view = { ...FULL }; sel = null; editing = false; renderMap(); renderCallout(); });

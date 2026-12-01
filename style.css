@@ -171,3 +171,7 @@ details.acc[open] summary::before { content: '▾ '; }
 .proto-body th, .proto-body td { border: 1px solid #d1d5db; padding: 4px 6px; text-align: right; vertical-align: top; }
 .proto-body th { background: #f3f4f6; }
 .proto-body ul, .proto-body ol { padding: 0 18px 0 0; margin: 4px 0; }
+@media (max-width: 600px) {
+  .hs-zoom { flex-direction: row; flex-wrap: wrap; max-width: calc(100% - 16px); gap: 4px; }
+  .hs-zoom button { padding: 5px 9px; font-size: 13px; min-width: 0; width: auto; height: auto; }
+}
