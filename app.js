@@ -140,7 +140,10 @@
   const LS_KEY = 'gadash-overrides-v1';
 
   function tilesFor(view) {
-    const z = Math.min(18, Math.max(3, Math.ceil(Math.log2((WORLD * 6) / view.w))));
+    // רמת זום לפי צפיפות פיקסלים אמיתית של המסך (לא 6 אריחים לרוחב בכל מצב): פחות אריחים, טעינה מהירה
+    const cssW = (svg && svg.getBoundingClientRect().width) || 400;
+    const across = Math.max(1.5, (cssW * Math.min(window.devicePixelRatio || 1, 1.6)) / 256);
+    const z = Math.min(18, Math.max(3, Math.ceil(Math.log2((WORLD * across) / view.w))));
     const S = WORLD / Math.pow(2, z);
     const x0 = view.x + ORIGIN_X, x1 = x0 + view.w;
     const y1 = ORIGIN_Y_MAX - view.y, y0 = y1 - view.h;
@@ -348,12 +351,67 @@
     }).join('');
   }
 
+  // שכבת אריחים קבועה: אלמנטי ה-<image> נשמרים בין רינדורים (אין יצירה מחדש/טעינה מחדש בגרירה, זום או איפוס).
+  // אריחי הרמה הקודמת נשארים כרקע עד שהחדשים נטענו, כך שהמפה שמישה מיד.
+  const NS = 'http://www.w3.org/2000/svg';
+  const tileLayer = document.createElementNS(NS, 'g');
+  const parcelLayer = document.createElementNS(NS, 'g');
+  tileLayer.setAttribute('pointer-events', 'none');
+  svg.appendChild(tileLayer); svg.appendChild(parcelLayer);
+  const tileEls = new Map(); // key(base|z/x/y) -> {el, z, loaded, used}
+  let tileTimer = null, tileTick = 0;
+  function updateTiles() {
+    const want = tilesFor(view);
+    const wantKeys = new Set();
+    for (const t of want) {
+      const key = baseKey + '|' + t.k;
+      wantKeys.add(key);
+      let e = tileEls.get(key);
+      if (!e) {
+        const el = document.createElementNS(NS, 'image');
+        el.setAttribute('preserveAspectRatio', 'none');
+        el.setAttribute('decoding', 'async');
+        e = { el, z: Number(t.k.split('/')[0]), loaded: false };
+        el.addEventListener('load', () => { e.loaded = true; scheduleTileGc(); });
+        el.addEventListener('error', () => { e.loaded = true; scheduleTileGc(); });
+        el.setAttribute('href', t.url);
+        tileEls.set(key, e);
+        tileLayer.appendChild(el);
+        e.attached = true;
+      }
+      if (!e.attached) { tileLayer.appendChild(e.el); e.attached = true; }
+      e.wanted = true; e.used = ++tileTick;
+      e.el.setAttribute('x', t.x); e.el.setAttribute('y', t.y);
+      e.el.setAttribute('width', t.s * 1.004); e.el.setAttribute('height', t.s * 1.004);
+      e.z = Number(t.k.split('/')[0]);
+    }
+    for (const [key, e] of tileEls) if (!wantKeys.has(key)) e.wanted = false;
+    // אריחים חדשים מעל הישנים
+    for (const t of want) { const e = tileEls.get(baseKey + '|' + t.k); if (e && e.loaded) tileLayer.appendChild(e.el); }
+    scheduleTileGc();
+  }
+  function scheduleTileGc() {
+    if (tileTimer) return;
+    tileTimer = setTimeout(() => {
+      tileTimer = null;
+      const wantedLoaded = [...tileEls.values()].filter((e) => e.wanted);
+      const allReady = wantedLoaded.every((e) => e.loaded);
+      for (const e of tileEls.values()) {
+        // אריחים שלא נחוצים מורדים מה-DOM רק כשהחדשים מוכנים; האלמנט נשמר (LRU) ולכן איפוס/חזרה לתצוגה קודמת מיידיים
+        if (!e.wanted && e.attached && allReady) { e.el.remove(); e.attached = false; }
+      }
+      if (tileEls.size > 400) {
+        const old = [...tileEls.entries()].filter(([, e]) => !e.wanted).sort((a, b) => a[1].used - b[1].used).slice(0, tileEls.size - 300);
+        for (const [key, e] of old) { e.el.remove(); tileEls.delete(key); }
+      }
+    }, 250);
+  }
+
   function renderMap() {
     const fs = view.w / 110;
     const halo = `paint-order:stroke;stroke:rgba(0,0,0,0.8);stroke-width:${fs / 4};stroke-linejoin:round`;
     let s = '';
-    for (const t of tilesFor(view))
-      s += `<image href="${t.url}" x="${t.x}" y="${t.y}" width="${t.s * 1.004}" height="${t.s * 1.004}" preserveAspectRatio="none"/>`;
+    updateTiles();
     for (const p of parcels) {
       const br = getBranch(p);
       if (hidden.includes(br)) continue;
@@ -376,7 +434,7 @@
       <line x1="0" y1="0" x2="1000" y2="0" stroke="#ffffff" stroke-width="${view.w / 400}"/>
       <text x="0" y="${-view.w / 120}" font-size="${fs * 0.8}" fill="#ffffff" style="${halo}">1 ק"מ</text></g>`;
     svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
-    svg.innerHTML = s;
+    parcelLayer.innerHTML = s;
   }
 
   // ---- parcel identity card ----
@@ -674,7 +732,7 @@
       const anchor = svgPt(pinch.mx, pinch.my);
       const w = Math.min(Math.max(view.w * (pinch.d / cur.d), MINW), FULL.w), h = w * (FULL.h / FULL.w);
       view = { x: anchor.x - ((cur.mx - r.left) / r.width) * w, y: anchor.y - ((cur.my - r.top) / r.height) * h, w, h };
-      pinch = cur; drag.moved = true;
+      pinch = cur; if (drag) drag.moved = true; else drag = { x: 0, y: 0, moved: true };
       renderMap();
       return;
     }
