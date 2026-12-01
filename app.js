@@ -258,6 +258,30 @@
       <p class="hint">${esc(shaham.source || 'פרסומי שה"מ')} · הקישורים ישירות לאתר gov.il · עודכן ${esc(fmtD(shaham.updated || ''))}</p>
     </details>`;
   }
+  // ---- פרוטוקולים אגרונומיים (protocols.json, נבנה מקבצי ה-DOCX של נמרוד) ----
+  let protocols = null;
+  fetch('protocols.json').then((r) => (r.ok ? r.json() : null)).then((d) => { protocols = d; }).catch(() => {});
+  const HEB_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  function sectionIsNow(title) {
+    const found = [];
+    HEB_MONTHS.forEach((m, i) => { const ix = title.indexOf(m); if (ix >= 0) found.push([ix, i]); });
+    if (!found.length) return false;
+    found.sort((a, b) => a[0] - b[0]);
+    const a = found[0][1], b = found[found.length - 1][1], cur = new Date().getMonth();
+    return a <= b ? (cur >= a && cur <= b) : (cur >= a || cur <= b);
+  }
+  function protocolBlock(p) {
+    const key = shahamKey(getCrop27(p));
+    const pr = key && protocols && protocols.crops && protocols.crops[key];
+    if (!pr) return '';
+    return `<details class="acc proto"><summary>פרוטוקול אגרונומי · ${esc(pr.label)}</summary>
+      <div class="proto-secs">${pr.sections.map((s) => {
+        const now = sectionIsNow(s.h);
+        return `<details class="proto-sec${now ? ' now' : ''}"${now ? ' open' : ''}><summary>${esc(s.h)}${now ? ' <span class="nowtag">עכשיו</span>' : ''}</summary><div class="proto-body">${s.html}</div></details>`;
+      }).join('')}</div>
+      <p class="hint">${esc(protocols.source)} · מידע מנחה, לא תחליף לשיקול דעת אגרונומי ולתווית התכשיר</p>
+    </details>`;
+  }
   function ndviOf(p) { return ndviData && ndviData.parcels && ndviData.parcels[p.n]; }
   function cropMedianNdvi(p) {
     if (!ndviData) return null;
@@ -403,6 +427,7 @@
         ${cropfix}
         ${phenoLine}
         ${ndviBlock(p)}
+        ${protocolBlock(p)}
         ${shahamBlock(p)}
         <details class="acc" id="phAcc"${ov.sowing || ov.pheno ? '' : ''}><summary>זריעה ושלב פנולוגי</summary>
           <div class="phgrid"><label>תאריך זריעה <input type="date" id="ph-sow" value="${esc(ov.sowing || '')}"></label>
