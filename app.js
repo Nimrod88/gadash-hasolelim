@@ -11,7 +11,8 @@
   // (low NDVI is expected before emergence / at sowing).
   const CUSTOM_FIELDS = [
     { key: 'sowing', label: 'תאריך זריעה', type: 'date' },
-    { key: 'emergence', label: 'תאריך נביטה', type: 'date' },
+    { key: 'germination', label: 'תאריך השקיית הנבטה', type: 'date' },
+    { key: 'emergence', label: 'תאריך הצצה', type: 'date' },
     { key: 'pheno', label: 'שלב פנולוגי (מתעדכן שבועית)', type: 'text', placeholder: 'למשל: נביטה, שני עלים, שיבולת' },
   ];
 
@@ -348,6 +349,7 @@
     const ov = overrides[p.n] || {};
     const dSow = ov.sowing ? dayDiff(ov.sowing) : null;
     const dEme = ov.emergence ? dayDiff(ov.emergence) : null;
+    const dGerm = ov.germination ? dayDiff(ov.germination) : null;
     const month = new Date().getMonth() + 1;
     let st = null, note = '';
     if (rules.basis === 'emergence') {
@@ -355,23 +357,37 @@
         const L = rules.stages;
         st = L.find((x) => dEme >= x.minDay && dEme < x.maxDay) || (dEme >= L[L.length - 1].maxDay ? { ...L[L.length - 1], past: true } : null);
       } else if (dEme != null && dEme < 0) note = 'תאריך ההצצה עוד לא הגיע';
-      else note = 'הזן תאריך הצצה (בסקשן "זריעה ושלב פנולוגי") לקבלת שלב אוטומטי';
+      else note = dGerm != null ? 'הצצה עוד לא הוזנה. השלב ייקבע לפי ימים מהצצה, הזן תאריך הצצה' : 'הזן תאריך הצצה (בסקשן "זריעה ושלב פנולוגי") לקבלת שלב אוטומטי';
     } else {
       if (ov.pheno) st = rules.stages.find((x) => (x.pheno || []).includes(ov.pheno)) || null;
       if (st) note = 'לפי השלב הפנולוגי שעודכן';
       if (!st) st = rules.stages.find((x) => (x.months || []).includes(month)) || null;
       if (st && !note && rules.note) note = 'לפי חודש (קירוב). עדכן שלב פנולוגי לדיוק';
     }
-    return { rules, st, dSow, dEme, note };
+    return { rules, st, dSow, dEme, dGerm, note, annual: rules.basis === 'emergence' };
   }
   function agroBlock(p) {
     const a = agroStage(p);
     if (!a) return '';
-    const { st, dSow, dEme, note } = a;
-    const dayParts = [];
-    if (dSow != null) dayParts.push(`יום ${dSow} מזריעה`);
-    if (dEme != null) dayParts.push(`יום ${dEme} מהצצה`);
-    const days = dayParts.length ? `<div class="ag-days">${dayParts.join(' · ')}</div>` : '';
+    const { st, dSow, dEme, dGerm, note } = a;
+    // שעון אפס = מגע הזרע הראשון עם מים (השקיית הנבטה; בזריעה ברטוב = יום הזריעה). הצצה גוברת כשקיימת.
+    let days = '';
+    if (a.annual) {
+      let line = '', hint = '';
+      if (dEme != null) line = `יום ${dEme} מהצצה` + (dGerm != null ? ` · יום ${dGerm} מהנבטה` : '');
+      else if (dGerm != null) line = `יום ${dGerm} מהנבטה`;
+      else if (dSow != null) {
+        line = `יום ${dSow} מזריעה`;
+        hint = 'זריעה ביבש? השעון האמיתי מתחיל בהשקיית ההנבטה. הזן את תאריכה בסקשן "זריעה ושלב פנולוגי".';
+      }
+      if (line) days = `<div class="ag-days">${line}</div>`;
+      if (hint) days += `<p class="ag-note">${hint}</p>`;
+    } else {
+      const dp = [];
+      if (dSow != null) dp.push(`יום ${dSow} מזריעה`);
+      if (dEme != null) dp.push(`יום ${dEme} מהצצה`);
+      if (dp.length) days = `<div class="ag-days">${dp.join(' · ')}</div>`;
+    }
     if (!st) return `<div class="agro"><div class="ag-title">סטטוס אגרונומי עכשיו · ${esc(a.rules.label)}</div>${days}<p class="ag-note">${esc(note || 'אין שלב תואם כרגע')}</p></div>`;
     const kv = [];
     if (st.kc) kv.push(`<div class="ag-kv"><span>מקדם השקיה Kc</span><b dir="auto">${esc(st.kc)}</b></div>`);
@@ -595,7 +611,9 @@
         ${shahamBlock(p)}
         <details class="acc" id="phAcc"${ov.sowing || ov.pheno ? '' : ''}><summary>זריעה ושלב פנולוגי</summary>
           <div class="phgrid"><label>תאריך זריעה <input type="date" id="ph-sow" value="${esc(ov.sowing || '')}"></label>
-          <label>תאריך נביטה <input type="date" id="ph-eme" value="${esc(ov.emergence || '')}"></label></div>
+          <label>תאריך השקיית הנבטה <input type="date" id="ph-germ" value="${esc(ov.germination || '')}"></label>
+          <label>תאריך הצצה <input type="date" id="ph-eme" value="${esc(ov.emergence || '')}"></label></div>
+          <p class="hint">זריעה ביבש: השעון מתחיל בהשקיית ההנבטה. זריעה ברטוב: תאריך ההנבטה זהה לזריעה.</p>
           <div class="cfchips"><span>שלב:</span>${PHENO_STAGES.map((st) => `<button type="button" class="cfchip phchip${ov.pheno === st ? ' on' : ''}" data-st="${esc(st)}">${esc(st)}</button>`).join('')}</div>
           <p class="hint">${ov.phenoAt ? 'שלב עודכן ' + new Date(ov.phenoAt).toLocaleDateString('he-IL') : 'עדכון שבועי; נשמר במכשיר'}</p>
         </details>
@@ -618,6 +636,7 @@
       }));
       const phSave = (k, v) => { const o = overrides[p.n] = overrides[p.n] || {}; if (v) o[k] = v; else delete o[k]; if (k === 'pheno') o.phenoAt = Date.now(); saveOverrides(); };
       document.getElementById('ph-sow').addEventListener('change', (e) => { phSave('sowing', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
+      document.getElementById('ph-germ').addEventListener('change', (e) => { phSave('germination', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
       document.getElementById('ph-eme').addEventListener('change', (e) => { phSave('emergence', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
       callout.querySelectorAll('.phchip').forEach((b) => b.addEventListener('click', () => { phSave('pheno', overrides[p.n] && overrides[p.n].pheno === b.dataset.st ? '' : b.dataset.st); renderCallout(); document.getElementById('phAcc').open = true; }));
       const cfAddBtn = document.getElementById('cfAddBtn');
