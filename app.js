@@ -86,6 +86,41 @@
     }
     return { byCrop, any };
   }
+  // ---- ריסוס: PHI (ימי המתנה) ומניעת עמידות ----
+  const isSpray = (op) => /ריסוס/.test(op || '');
+  const fmtDate = (d) => d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric' });
+  function activePhi(n) {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const out = [];
+    for (const e of logOf(n)) {
+      const phi = Number(e.phi);
+      if (!(phi > 0) || !e.date) continue;
+      const rel = new Date(e.date + 'T00:00:00'); rel.setDate(rel.getDate() + phi);
+      const left = Math.round((rel - t) / 864e5);
+      if (left > 0) out.push({ chem: e.chem || e.op, rel, left });
+    }
+    return out.sort((a, b) => b.left - a.left);
+  }
+  function phiBanner(p) {
+    const act = activePhi(p.n);
+    if (!act.length) return '';
+    return `<div class="phi-banner" role="alert">${act.map((a) => `<div>⛔ בהמתנה מריסוס (${esc(a.chem)}) עד ${esc(fmtDate(a.rel))} (עוד ${a.left} ${a.left === 1 ? 'יום' : 'ימים'})</div>`).join('')}</div>`;
+  }
+  const normMoa = (m) => (m || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  function prevMoa(n, date, excludeId) {
+    const list = logOf(n).filter((e) => e.moa && isSpray(e.op) && e.id !== excludeId && e.date <= date)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return list[0] || null;
+  }
+  function moaWarnText(n, date, moa) {
+    const m = normMoa(moa);
+    if (!m) return '';
+    const prev = prevMoa(n, date);
+    if (prev && normMoa(prev.moa) === m)
+      return `⚠️ אותה קבוצת מנגנון (${prev.moa}) כמו הריסוס האחרון (${new Date(prev.date + 'T00:00:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}${prev.chem ? ', ' + prev.chem : ''}). כדאי להחליף קבוצה כדי למנוע עמידות.`;
+    return '';
+  }
+  let moaNotice = null; // {n, text}: אזהרה שמוצגת אחרי שמירה
   function renderLogSection(p) {
     const entries = logOf(p.n).slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     const s = logSums(p.n);
@@ -103,10 +138,18 @@
         <span class="${s.profit < 0 ? 'neg' : 'pos'}">רווח <b>${fmtIls(s.profit)}</b> (${fmtIls(perDunam)} לדונם)</span>
       </div>
       ${planLine}
+      ${moaNotice && moaNotice.n === p.n ? `<p class="moawarn live">${esc(moaNotice.text)}</p>` : ''}
       <div class="logadd">
         <input type="date" id="log-date" value="${todayStr()}">
         <input list="opslist" id="log-op" placeholder="פעולה (למשל חריש)">
         <datalist id="opslist">${DEFAULT_OPS.map((o) => `<option value="${esc(o)}">`).join('')}</datalist>
+        <div class="logspray" id="log-spray" hidden>
+          <input type="text" id="log-chem" placeholder="תכשיר / חומר פעיל">
+          <input type="text" id="log-moa" placeholder="קבוצת מנגנון (HRAC / FRAC / IRAC), רשות" list="moalist">
+          <datalist id="moalist"><option value="HRAC 1"><option value="HRAC 2"><option value="HRAC 4"><option value="HRAC 9"><option value="FRAC 3"><option value="FRAC 7"><option value="FRAC 11"><option value="IRAC 3A"><option value="IRAC 4A"></datalist>
+          <input type="number" id="log-phi" placeholder="PHI: ימי המתנה לקציר (רשות)" min="0" max="365" inputmode="numeric">
+          <p class="hint moawarn" id="log-moawarn" hidden></p>
+        </div>
         <input type="text" id="log-note" placeholder="הערה (רשות)">
         <div class="logmoney">
           <input type="number" id="log-cost" placeholder="הוצאה \u20aa" min="0" inputmode="decimal">
@@ -119,6 +162,7 @@
           <span class="ld">${new Date(e.date + 'T00:00:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}</span>
           <span class="lo">${esc(e.op)}</span>
           ${e.note ? `<span class="ln">${esc(e.note)}</span>` : ''}
+          ${e.chem || e.moa || e.phi ? `<span class="ls">${[e.chem ? esc(e.chem) : '', e.moa ? esc(e.moa) : '', e.phi ? 'PHI ' + esc(e.phi) + ' ימים' : ''].filter(Boolean).join(' · ')}</span>` : ''}
           <span class="lm">${e.cost ? '\u2212' + fmtIls(e.cost) : ''}${e.cost && e.income ? ' · ' : ''}${e.income ? '+' + fmtIls(e.income) : ''}</span>
           <button type="button" class="log-del" data-id="${e.id}" title="מחיקה">✕</button>
         </div>`).join('')}</div>` : '<p class="hint">אין עדיין רשומות. רושמים כל פעולה בשטח ברגע שהיא קורית.</p>'}
@@ -292,6 +336,58 @@
       }).join('')}</div>
       <p class="hint">${esc(protocols.source)} · מידע מנחה, לא תחליף לשיקול דעת אגרונומי ולתווית התכשיר</p>
     </details>`;
+  }
+  // ---- סטטוס אגרונומי עכשיו (agronomy-rules.json, נגזר מ-protocols.json) ----
+  let agroRules = null;
+  fetch('agronomy-rules.json').then((r) => (r.ok ? r.json() : null)).then((d) => { agroRules = d; if (sel) renderCallout(); }).catch(() => {});
+  const dayDiff = (iso) => { const d = new Date(iso + 'T00:00:00'); const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((t - d) / 864e5); };
+  function agroStage(p) {
+    const key = shahamKey(getCrop27(p));
+    const rules = key && agroRules && agroRules.crops && agroRules.crops[key];
+    if (!rules) return null;
+    const ov = overrides[p.n] || {};
+    const dSow = ov.sowing ? dayDiff(ov.sowing) : null;
+    const dEme = ov.emergence ? dayDiff(ov.emergence) : null;
+    const month = new Date().getMonth() + 1;
+    let st = null, note = '';
+    if (rules.basis === 'emergence') {
+      if (dEme != null && dEme >= 0) {
+        const L = rules.stages;
+        st = L.find((x) => dEme >= x.minDay && dEme < x.maxDay) || (dEme >= L[L.length - 1].maxDay ? { ...L[L.length - 1], past: true } : null);
+      } else if (dEme != null && dEme < 0) note = 'תאריך ההצצה עוד לא הגיע';
+      else note = 'הזן תאריך הצצה (בסקשן "זריעה ושלב פנולוגי") לקבלת שלב אוטומטי';
+    } else {
+      if (ov.pheno) st = rules.stages.find((x) => (x.pheno || []).includes(ov.pheno)) || null;
+      if (st) note = 'לפי השלב הפנולוגי שעודכן';
+      if (!st) st = rules.stages.find((x) => (x.months || []).includes(month)) || null;
+      if (st && !note && rules.note) note = 'לפי חודש (קירוב). עדכן שלב פנולוגי לדיוק';
+    }
+    return { rules, st, dSow, dEme, note };
+  }
+  function agroBlock(p) {
+    const a = agroStage(p);
+    if (!a) return '';
+    const { st, dSow, dEme, note } = a;
+    const dayParts = [];
+    if (dSow != null) dayParts.push(`יום ${dSow} מזריעה`);
+    if (dEme != null) dayParts.push(`יום ${dEme} מהצצה`);
+    const days = dayParts.length ? `<div class="ag-days">${dayParts.join(' · ')}</div>` : '';
+    if (!st) return `<div class="agro"><div class="ag-title">סטטוס אגרונומי עכשיו · ${esc(a.rules.label)}</div>${days}<p class="ag-note">${esc(note || 'אין שלב תואם כרגע')}</p></div>`;
+    const kv = [];
+    if (st.kc) kv.push(`<div class="ag-kv"><span>מקדם השקיה Kc</span><b dir="auto">${esc(st.kc)}</b></div>`);
+    if (st.swp && st.swp !== '—') kv.push(`<div class="ag-kv"><span>יעד SWP (תא לחץ)</span><b dir="auto">${esc(st.swp)}</b></div>`);
+    const extra = [];
+    if (st.fert && st.fert !== '—') extra.push(`<p class="ag-line"><b>דישון:</b> ${esc(st.fert)}</p>`);
+    if (st.monitor && st.monitor !== '—') extra.push(`<p class="ag-line"><b>ניטור:</b> ${esc(st.monitor)}</p>`);
+    return `<div class="agro${st.critical ? ' crit' : ''}">
+      <div class="ag-title">סטטוס אגרונומי עכשיו · ${esc(a.rules.label)}${st.critical ? ' <span class="ag-flag">⚠ חלון קריטי</span>' : ''}</div>
+      ${days}
+      <div class="ag-stage">${esc(st.stage)}${st.past ? ' <span class="ag-past">(מעבר לטווח המחזור, מועד קציר)</span>' : ''}</div>
+      ${kv.length ? `<div class="ag-kvs">${kv.join('')}</div>` : ''}
+      <p class="ag-tip">${esc(st.tip)}</p>
+      ${extra.join('')}
+      ${note ? `<p class="ag-note">${esc(note)}</p>` : ''}
+    </div>`;
   }
   function ndviOf(p) { return ndviData && ndviData.parcels && ndviData.parcels[p.n]; }
   function cropMedianNdvi(p) {
@@ -483,6 +579,7 @@
         cropfix = `<div class="cropfix">${srcTag}<div class="cfchips"><span>גידול 2027:</span>${chips}${addCtl}</div></div>`;
       }
       callout.innerHTML = `
+        ${phiBanner(p)}
         <div class="id-head">
           <h2>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''}</h2>
           <button type="button" class="btn" id="editBtn">✏️ עריכה</button>
@@ -490,6 +587,7 @@
         ${crop27
           ? `<p class="id-crop">גידול נוכחי: <strong>${esc(crop27)}</strong></p>`
           : '<p class="id-crop">גידול 2027: <strong class="unc">טרם שויך</strong></p>'}
+        ${agroBlock(p)}
         ${cropfix}
         ${phenoLine}
         ${ndviBlock(p)}
@@ -556,11 +654,34 @@
         const note = document.getElementById('log-note').value.trim();
         const cost = Number(document.getElementById('log-cost').value) || 0;
         const income = Number(document.getElementById('log-income').value) || 0;
+        if (isSpray(op)) {
+          const chem = document.getElementById('log-chem').value.trim();
+          const moa = document.getElementById('log-moa').value.trim();
+          const phi = Math.round(Number(document.getElementById('log-phi').value)) || 0;
+          if (chem) entry.chem = chem;
+          if (moa) entry.moa = moa;
+          if (phi > 0) entry.phi = phi;
+          const w = moaWarnText(p.n, entry.date, moa);
+          moaNotice = w ? { n: p.n, text: w } : null;
+        } else moaNotice = null;
         if (note) entry.note = note;
         if (cost) entry.cost = cost;
         if (income) entry.income = income;
         (log[p.n] = log[p.n] || []).push(entry);
         saveLog(); renderCallout(); renderSeason();
+      });
+      const opInp = document.getElementById('log-op');
+      const sprayBox = document.getElementById('log-spray');
+      const moaWarn = document.getElementById('log-moawarn');
+      const syncSpray = () => {
+        sprayBox.hidden = !isSpray(opInp.value);
+        const w = isSpray(opInp.value) ? moaWarnText(p.n, document.getElementById('log-date').value || todayStr(), document.getElementById('log-moa').value) : '';
+        moaWarn.textContent = w; moaWarn.hidden = !w;
+      };
+      ['input', 'change'].forEach((ev) => {
+        opInp.addEventListener(ev, syncSpray);
+        document.getElementById('log-moa').addEventListener(ev, syncSpray);
+        document.getElementById('log-date').addEventListener(ev, syncSpray);
       });
       callout.querySelectorAll('.log-del').forEach((b) => b.addEventListener('click', () => {
         const id = Number(b.dataset.id);
@@ -849,10 +970,10 @@
   function csvCell(v) { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function exportLogCsv() {
     const lines = [];
-    lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa'].map(csvCell).join(','));
+    lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa', 'תכשיר', 'קבוצת מנגנון', 'PHI (ימים)', 'שחרור עד'].map(csvCell).join(','));
     for (const p of parcels)
       for (const e of logOf(p.n).slice().sort((a, b) => a.date.localeCompare(b.date)))
-        lines.push([p.n, getName(p), getCrop27(p) || UNASSIGNED, BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || ''].map(csvCell).join(','));
+        lines.push([p.n, getName(p), getCrop27(p) || UNASSIGNED, BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || '', e.chem || '', e.moa || '', e.phi || '', (Number(e.phi) > 0 && e.date) ? (() => { const r = new Date(e.date + 'T00:00:00'); r.setDate(r.getDate() + Number(e.phi)); return r.toLocaleDateString('en-CA'); })() : ''].map(csvCell).join(','));
     lines.push('');
     lines.push(csvCell('סיכום לפי גידול - תוכנית מול ביצוע'));
     lines.push(['גידול', 'חלקות', 'דונם', 'הוצאות \u20aa', 'הכנסות \u20aa', 'רווח \u20aa', 'רווח לדונם \u20aa', 'צפי 2027 \u20aa/דונם', 'פער \u20aa/דונם'].join(','));
