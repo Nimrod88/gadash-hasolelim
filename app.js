@@ -21,7 +21,7 @@
   // ---- grow log (יומן גידול): operations + money per parcel ----
   const LS_LOG = 'gadash-log-v1';
   function loadLog() { try { const d = JSON.parse(localStorage.getItem(LS_LOG)); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch (e) { return {}; } }
-  function saveLog() { try { localStorage.setItem(LS_LOG, JSON.stringify(log)); } catch (e) { /* storage full/blocked */ } if (window.GadashSync) window.GadashSync.touch(); }
+  function saveLog() { try { setTimeout(() => { try { renderAlerts(); } catch (e) { /* not ready */ } }, 0); } catch (e) { /* */ } try { localStorage.setItem(LS_LOG, JSON.stringify(log)); } catch (e) { /* storage full/blocked */ } if (window.GadashSync) window.GadashSync.touch(); }
   const log = loadLog(); // { [n]: [{id, date, op, note?, cost?, income?}] }
   const DEFAULT_OPS = ['חריש', 'זריעה', 'פריסת טפטוף', 'השקיה', 'דישון', 'ריסוס קוטלי עשבים', 'ריסוס קוטלי מחלות', 'ריסוס קוטלי מזיקים', 'קטיף', 'איסוף'];
 
@@ -89,6 +89,7 @@
   }
   // ---- ריסוס: PHI (ימי המתנה) ומניעת עמידות ----
   const isSpray = (op) => /ריסוס/.test(op || '');
+  const isWaterOp = (op) => (op || '').trim() === 'השקיה';
   const fmtDate = (d) => d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric' });
   function activePhi(n) {
     const t = new Date(); t.setHours(0, 0, 0, 0);
@@ -151,6 +152,7 @@
           <input type="number" id="log-phi" placeholder="PHI: ימי המתנה לקציר (רשות)" min="0" max="365" inputmode="numeric">
           <p class="hint moawarn" id="log-moawarn" hidden></p>
         </div>
+        <input type="number" id="log-water" placeholder="כמות (מ&quot;ק), רשות" min="0" step="any" inputmode="decimal" hidden>
         <input type="text" id="log-note" placeholder="הערה (רשות)">
         <div class="logmoney">
           <input type="number" id="log-cost" placeholder="הוצאה \u20aa" min="0" inputmode="decimal">
@@ -163,6 +165,7 @@
           <span class="ld">${new Date(e.date + 'T00:00:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}</span>
           <span class="lo">${esc(e.op)}</span>
           ${e.note ? `<span class="ln">${esc(e.note)}</span>` : ''}
+          ${e.waterM3 ? `<span class="ls">💧 ${esc(e.waterM3)} מ"ק</span>` : ''}
           ${e.chem || e.moa || e.phi ? `<span class="ls">${[e.chem ? esc(e.chem) : '', e.moa ? esc(e.moa) : '', e.phi ? 'PHI ' + esc(e.phi) + ' ימים' : ''].filter(Boolean).join(' · ')}</span>` : ''}
           <span class="lm">${e.cost ? '\u2212' + fmtIls(e.cost) : ''}${e.cost && e.income ? ' · ' : ''}${e.income ? '+' + fmtIls(e.income) : ''}</span>
           <button type="button" class="log-del" data-id="${e.id}" title="מחיקה">✕</button>
@@ -214,6 +217,7 @@
     try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { return {}; }
   }
   function saveOverrides() {
+    setTimeout(() => { try { renderAlerts(); } catch (e) { /* not ready */ } }, 0);
     try { localStorage.setItem(LS_KEY, JSON.stringify(overrides)); } catch (e) { /* storage full/blocked */ }
     if (window.GadashSync) window.GadashSync.touch();
   }
@@ -341,7 +345,7 @@
   }
   // ---- סטטוס אגרונומי עכשיו (agronomy-rules.json, נגזר מ-protocols.json) ----
   let agroRules = null;
-  fetch('agronomy-rules.json').then((r) => (r.ok ? r.json() : null)).then((d) => { agroRules = d; if (sel) renderCallout(); }).catch(() => {});
+  fetch('agronomy-rules.json').then((r) => (r.ok ? r.json() : null)).then((d) => { agroRules = d; if (sel) renderCallout(); renderAlerts(); }).catch(() => {});
   const dayDiff = (iso) => { const d = new Date(iso + 'T00:00:00'); const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((t - d) / 864e5); };
   function agroStage(p) {
     const key = shahamKey(getCrop27(p));
@@ -367,6 +371,117 @@
     }
     return { rules, st, dSow, dEme, dGerm, note, annual: rules.basis === 'emergence' };
   }
+
+  // ---- מזג אוויר (weather.json, Open-Meteo) והשקיה יומית ----
+  let weather = null;
+  fetch('weather.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d && d.today && Array.isArray(d.back)) { weather = d; if (sel) renderCallout(); renderAlerts(); }
+  }).catch(() => {});
+  const wxDay = (iso) => weather && ([weather.today].concat(weather.back || [], weather.forecast || []).find((x) => x && x.date === iso) || null);
+  const isoLocal = (off) => { const d = new Date(); d.setDate(d.getDate() + (off || 0)); return d.toLocaleDateString('en-CA'); };
+  function wxToday() { return wxDay(isoLocal(0)) || (weather && weather.today) || null; }
+  function wxStaleDays() { if (!weather || !weather.today) return null; return dayDiff(weather.today.date); }
+  // Kc כטקסט ("0.85 – 1.05") -> {lo, hi, mid}; טקסט בלי מספרים/מנות = אין חישוב
+  function parseKc(s) {
+    if (s == null || /מנות/.test(String(s))) return null;
+    const m = String(s).match(/^\s*(\d+(?:\.\d+)?)\s*(?:[–\-]\s*(\d+(?:\.\d+)?))?/);
+    if (!m) return null;
+    const lo = Number(m[1]), hi = m[2] != null ? Number(m[2]) : lo;
+    return { lo, hi, mid: (lo + hi) / 2, txt: m[2] != null && lo !== hi ? `${m[1]}–${m[2]}` : m[1] };
+  }
+  const isIrrigated = (p) => { const w = getWater(p); return w !== 'בעל'; };
+  const n1 = (v) => (Math.round(v * 10) / 10).toLocaleString('he-IL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  function irrigationLine(p, st) {
+    if (!weather || !st || !isIrrigated(p)) return '';
+    const kc = parseKc(st.kc);
+    if (!kc || kc.mid <= 0) return '';
+    const t = wxToday();
+    if (!t || t.et0 == null) return '';
+    const stale = wxStaleDays();
+    const dose = t.et0 * kc.mid;                       // מ"ק לדונם (1 מ"מ = 1 מ"ק/ד')
+    const total = dose * p.dunam;
+    let sum = 0, rain = 0, cnt = 0;
+    for (const d of weather.back || []) { if (d.et0 != null) { sum += d.et0 * kc.mid; cnt++; } rain += d.rain || 0; }
+    const effRain = rain > 5 ? rain : 0;
+    const week = Math.max(0, sum - effRain);
+    const rainNote = effRain ? ` (בניכוי גשם ${n1(effRain)} מ"מ)` : '';
+    return `<div class="ag-water">
+      <div class="ag-wl">💧 מומלץ היום: <b>${n1(dose)} מ"ק/ד'</b> (סה"כ <b>${n1(total)} מ"ק</b> לחלקה) · 7 ימים: <b>${n1(week)} מ"ק/ד'</b>${rainNote}</div>
+      <div class="ag-wsub">ET0 ${n1(t.et0)} מ"מ × Kc ${esc(kc.txt)}${kc.lo !== kc.hi ? ` (אמצע ${n1(kc.mid)})` : ''}${t.rain >= 1 ? ` · היום ירד ${n1(t.rain)} מ"מ גשם` : ''}${stale != null && stale > 1 ? ` · נתוני מזג אוויר ישנים (${stale} ימים)` : ''}</div>
+    </div>`;
+  }
+  // ---- מרכז התראות ומשימות היום ----
+  function phiAlerts() {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const out = [];
+    for (const p of parcels) {
+      for (const e of logOf(p.n)) {
+        const phi = Number(e.phi);
+        if (!(phi > 0) || !e.date) continue;
+        const rel = new Date(e.date + 'T00:00:00'); rel.setDate(rel.getDate() + phi);
+        const left = Math.round((rel - t) / 864e5);
+        if (left >= 0) out.push({ n: p.n, chem: e.chem || e.op, rel, left });
+      }
+    }
+    return out.sort((a, b) => a.left - b.left);
+  }
+  function alertData() {
+    const phi = phiAlerts();
+    const crit = {};
+    for (const p of parcels) {
+      const a = agroStage(p);
+      if (a && a.st && a.st.critical) {
+        const k = a.rules.label + '|' + a.st.stage;
+        (crit[k] = crit[k] || { crop: a.rules.label, stage: a.st.stage, ns: [] }).ns.push(p.n);
+      }
+    }
+    const wx = [];
+    const t = wxToday();
+    if (t) {
+      const f = (weather.forecast || []).find((x) => x.date === isoLocal(1)) || null;
+      const heavyToday = (t.rain || 0) >= 10, heavyTmr = f && (f.rain || 0) >= 10;
+      if (heavyToday || heavyTmr) {
+        const mm = heavyToday ? t.rain : f.rain;
+        const vines = parcels.filter((p) => shahamKey(getCrop27(p)) === 'כרם').map((p) => p.n);
+        wx.push({ text: `🌧️ ${heavyToday ? `ירדו היום ${n1(mm)} מ"מ` : `צפויים מחר ${n1(mm)} מ"מ`}. בדוק כניסת כלים לקרקע כבדה, ואל תשקה.`, ns: [] });
+        if (vines.length) wx.push({ text: `🍇 גשם ולחות: סיכון לכימשון (Downy mildew) בכרם. שקול ניטור וטיפול מונע.`, ns: vines });
+      }
+    }
+    return { phi, crit: Object.values(crit), wx };
+  }
+  const alertsEl = document.getElementById('alerts');
+  function renderAlerts() {
+    if (!alertsEl) return;
+    const d = alertData();
+    const t = wxToday();
+    const chip = (n) => `<button type="button" class="al-p" data-n="${n}">${n}</button>`;
+    const parts = [];
+    if (t) {
+      const stale = wxStaleDays();
+      parts.push(`<div class="al-wx">🌤️ ${esc(weather.location && weather.location.name || 'הסוללים')}: ET0 היום <b>${n1(t.et0)}</b> מ"מ · מקס׳ <b>${Math.round(t.tmax)}°</b> · גשם 24 שעות <b>${n1(t.rain || 0)}</b> מ"מ${stale != null && stale > 1 ? ` <span class="al-stale">(נתונים מלפני ${stale} ימים)</span>` : ''}</div>`);
+    }
+    for (const w of d.wx) parts.push(`<div class="al-row al-rain">${esc(w.text)}${w.ns.length ? ' ' + w.ns.map(chip).join('') : ''}</div>`);
+    const hot = d.phi.filter((x) => x.left <= 2);
+    for (const x of d.phi) {
+      const when = x.left === 0 ? 'משתחרר היום' : x.left === 1 ? 'משתחרר מחר' : x.left === 2 ? 'משתחרר בעוד יומיים' : `עוד ${x.left} ימים`;
+      parts.push(`<div class="al-row ${x.left <= 2 ? 'al-unlock' : 'al-phi'}">${x.left <= 2 ? '🔓' : '⛔'} חלקה ${chip(x.n)} בהמתנה מריסוס (${esc(x.chem)}): ${when} (${esc(fmtDate(x.rel))})</div>`);
+    }
+    for (const c of d.crit) parts.push(`<div class="al-row al-crit">⚠️ חלון קריטי · ${esc(c.crop)}: ${esc(c.stage)} ${c.ns.slice(0, 40).map(chip).join('')}${c.ns.length > 40 ? ' ...' : ''}</div>`);
+    const count = d.phi.length + d.crit.length + d.wx.length;
+    if (!parts.length) { alertsEl.hidden = true; alertsEl.innerHTML = ''; return; }
+    const wasOpen = alertsEl.dataset.open;
+    const open = wasOpen != null ? wasOpen === '1' : count > 0;
+    alertsEl.hidden = false;
+    alertsEl.innerHTML = `<details class="al-box${count ? ' has' : ''}"${open ? ' open' : ''}><summary>🔔 מרכז התראות ומשימות היום${count ? ` <span class="al-count">${count}</span>` : ''}</summary><div class="al-body">${count ? '' : '<div class="al-row">אין התראות פעילות היום.</div>'}${parts.join('')}</div></details>`;
+    alertsEl.querySelector('details').addEventListener('toggle', (e) => { alertsEl.dataset.open = e.target.open ? '1' : '0'; });
+  }
+  if (alertsEl) alertsEl.addEventListener('click', (e) => {
+    const b = e.target.closest('.al-p');
+    if (!b) return;
+    sel = Number(b.dataset.n); editing = false;
+    renderMap(); renderCallout();
+    callout.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   function agroBlock(p) {
     const a = agroStage(p);
     if (!a) return '';
@@ -401,6 +516,7 @@
       ${days}
       <div class="ag-stage">${esc(st.stage)}${st.past ? ' <span class="ag-past">(מעבר לטווח המחזור, מועד קציר)</span>' : ''}</div>
       ${kv.length ? `<div class="ag-kvs">${kv.join('')}</div>` : ''}
+      ${irrigationLine(p, st)}
       <p class="ag-tip">${esc(st.tip)}</p>
       ${extra.join('')}
       ${note ? `<p class="ag-note">${esc(note)}</p>` : ''}
@@ -684,6 +800,7 @@
           const w = moaWarnText(p.n, entry.date, moa);
           moaNotice = w ? { n: p.n, text: w } : null;
         } else moaNotice = null;
+        if (isWaterOp(op)) { const wv = Number(document.getElementById('log-water').value); if (wv > 0) entry.waterM3 = wv; }
         if (note) entry.note = note;
         if (cost) entry.cost = cost;
         if (income) entry.income = income;
@@ -695,6 +812,7 @@
       const moaWarn = document.getElementById('log-moawarn');
       const syncSpray = () => {
         sprayBox.hidden = !isSpray(opInp.value);
+        document.getElementById('log-water').hidden = !isWaterOp(opInp.value);
         const w = isSpray(opInp.value) ? moaWarnText(p.n, document.getElementById('log-date').value || todayStr(), document.getElementById('log-moa').value) : '';
         moaWarn.textContent = w; moaWarn.hidden = !w;
       };
@@ -990,10 +1108,10 @@
   function csvCell(v) { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function exportLogCsv() {
     const lines = [];
-    lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa', 'תכשיר', 'קבוצת מנגנון', 'PHI (ימים)', 'שחרור עד'].map(csvCell).join(','));
+    lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa', 'תכשיר', 'קבוצת מנגנון', 'PHI (ימים)', 'שחרור עד', 'כמות מים (מ"ק)'].map(csvCell).join(','));
     for (const p of parcels)
       for (const e of logOf(p.n).slice().sort((a, b) => a.date.localeCompare(b.date)))
-        lines.push([p.n, getName(p), getCrop27(p) || UNASSIGNED, BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || '', e.chem || '', e.moa || '', e.phi || '', (Number(e.phi) > 0 && e.date) ? (() => { const r = new Date(e.date + 'T00:00:00'); r.setDate(r.getDate() + Number(e.phi)); return r.toLocaleDateString('en-CA'); })() : ''].map(csvCell).join(','));
+        lines.push([p.n, getName(p), getCrop27(p) || UNASSIGNED, BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || '', e.chem || '', e.moa || '', e.phi || '', (Number(e.phi) > 0 && e.date) ? (() => { const r = new Date(e.date + 'T00:00:00'); r.setDate(r.getDate() + Number(e.phi)); return r.toLocaleDateString('en-CA'); })() : '', e.waterM3 || ''].map(csvCell).join(','));
     lines.push('');
     lines.push(csvCell('סיכום לפי גידול - תוכנית מול ביצוע'));
     lines.push(['גידול', 'חלקות', 'דונם', 'הוצאות \u20aa', 'הכנסות \u20aa', 'רווח \u20aa', 'רווח לדונם \u20aa', 'צפי 2027 \u20aa/דונם', 'פער \u20aa/דונם'].join(','));
@@ -1064,7 +1182,7 @@
   document.getElementById('exportCsvBtn').addEventListener('click', exportLogCsv);
   renderFact();
   renderSeason();
-  renderLegend(); renderMap(); renderRows();
+  renderLegend(); renderMap(); renderRows(); renderAlerts();
 
   // deep link: #p=12 selects parcel 12, #p=12,e opens its edit form
   const m = location.hash.match(/p=(\d+)(,e)?/);
@@ -1095,7 +1213,7 @@
           }
         }
         try { localStorage.setItem(LS_KEY, JSON.stringify(overrides)); localStorage.setItem(LS_LOG, JSON.stringify(log)); localStorage.setItem(LS_CROPS, JSON.stringify(customCrops)); } catch (e) { /* full */ }
-        renderLegend(); renderMap(); renderRows(); renderSeason();
+        renderLegend(); renderMap(); renderRows(); renderSeason(); renderAlerts();
         const busyEditing = editing || (callout.contains(document.activeElement) && document.activeElement !== callout);
         if (sel && touched.has(sel) && !busyEditing) renderCallout();
       },

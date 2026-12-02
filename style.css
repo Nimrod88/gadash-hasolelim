@@ -215,3 +215,26 @@ header { position: relative; }
 .ss-box h3 { margin: 0 0 8px; }
 .ss-box input { width: 100%; box-sizing: border-box; padding: 10px; margin: 6px 0; font: inherit; border: 1px solid #d6d3d1; border-radius: 8px; }
 .ss-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+
+/* מרכז התראות ומשימות היום */
+.alerts { margin: 0 0 12px; }
+.al-box { border: 1px solid #d6e5da; border-radius: 12px; background: #fff; overflow: hidden; }
+.al-box.has { border-color: #e0a100; box-shadow: 0 0 0 2px rgba(217,119,6,.15); }
+.al-box summary { cursor: pointer; padding: 10px 12px; font-weight: 700; font-size: 15px; list-style: none; display: flex; align-items: center; gap: 8px; }
+.al-box summary::-webkit-details-marker { display: none; }
+.al-count { background: #d97706; color: #fff; border-radius: 10px; padding: 0 8px; font-size: 13px; }
+.al-body { padding: 0 12px 10px; display: grid; gap: 6px; }
+.al-wx { background: #eef6ff; border-radius: 8px; padding: 7px 10px; font-size: 13.5px; }
+.al-stale { color: #b45309; font-size: 12px; }
+.al-row { border-radius: 8px; padding: 7px 10px; font-size: 13.5px; line-height: 1.7; background: #f6f6f4; }
+.al-rain { background: #e8f1ff; }
+.al-phi { background: #fde8e8; color: #7f1d1d; }
+.al-unlock { background: #e7f6ea; color: #14532d; font-weight: 700; }
+.al-crit { background: #fff4d6; color: #7c2d12; }
+.al-p { border: 1px solid #b9c7bd; background: #fff; border-radius: 12px; padding: 0 9px; margin: 1px 2px; font: inherit; font-size: 13px; cursor: pointer; min-width: 30px; }
+.al-p:active { background: #e8f1ea; }
+.ag-water { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #e8f4ff; border: 1px solid #bcd9f5; }
+.ag-wl { font-size: 14px; line-height: 1.6; }
+.ag-wsub { font-size: 12px; color: #57606a; margin-top: 2px; }
+#log-water[hidden] { display: none; }
+#log-water { width: 100%; box-sizing: border-box; }
