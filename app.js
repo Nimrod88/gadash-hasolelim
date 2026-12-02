@@ -389,6 +389,13 @@
     const lo = Number(m[1]), hi = m[2] != null ? Number(m[2]) : lo;
     return { lo, hi, mid: (lo + hi) / 2, txt: m[2] != null && lo !== hi ? `${m[1]}–${m[2]}` : m[1] };
   }
+  // גשם יעיל ליום (ורטיסול כבד, עמק יזרעאל): מתחת ל-max(5, ET0) לא נספר; אחרת min(0.7*P, 25) מ"מ
+  function effRainDay(P, et0) {
+    P = Number(P) || 0;
+    if (P < Math.max(5, Number(et0) || 0)) return 0;
+    return Math.min(P * 0.7, 25);
+  }
+  window.__effRainDay = effRainDay;
   const isIrrigated = (p) => { const w = getWater(p); return w !== 'בעל'; };
   const n1 = (v) => (Math.round(v * 10) / 10).toLocaleString('he-IL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   function irrigationLine(p, st) {
@@ -400,11 +407,10 @@
     const stale = wxStaleDays();
     const dose = t.et0 * kc.mid;                       // מ"ק לדונם (1 מ"מ = 1 מ"ק/ד')
     const total = dose * p.dunam;
-    let sum = 0, rain = 0, cnt = 0;
-    for (const d of weather.back || []) { if (d.et0 != null) { sum += d.et0 * kc.mid; cnt++; } rain += d.rain || 0; }
-    const effRain = rain > 5 ? rain : 0;
-    const week = Math.max(0, sum - effRain);
-    const rainNote = effRain ? ` (בניכוי גשם ${n1(effRain)} מ"מ)` : '';
+    let sum = 0, effRain = 0;
+    for (const d of weather.back || []) { if (d.et0 != null) sum += d.et0 * kc.mid; effRain += effRainDay(d.rain, d.et0); }
+    const week = Math.max(0, sum - effRain);            // גשם יעיל לא יוצר זיכוי: המינימום 0
+    const rainNote = effRain > 0 ? ` (בניכוי גשם יעיל ${n1(effRain)} מ"מ)` : '';
     return `<div class="ag-water">
       <div class="ag-wl">💧 מומלץ היום: <b>${n1(dose)} מ"ק/ד'</b> (סה"כ <b>${n1(total)} מ"ק</b> לחלקה) · 7 ימים: <b>${n1(week)} מ"ק/ד'</b>${rainNote}</div>
       <div class="ag-wsub">ET0 ${n1(t.et0)} מ"מ × Kc ${esc(kc.txt)}${kc.lo !== kc.hi ? ` (אמצע ${n1(kc.mid)})` : ''}${t.rain >= 1 ? ` · היום ירד ${n1(t.rain)} מ"מ גשם` : ''}${stale != null && stale > 1 ? ` · נתוני מזג אוויר ישנים (${stale} ימים)` : ''}</div>
