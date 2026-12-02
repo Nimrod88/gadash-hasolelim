@@ -127,8 +127,8 @@
           if (canon(u) !== canon(loc)) changes.push({ k: 'crops', v: u, del: false });
           continue;
         }
-        // הרצה ראשונה במכשיר (t=1, ממתין): בהתנגשות הענן גובר, הנתון המקומי נשמר בגיבוי presync
-        if (!m || r.t > m.t || (m.t === 1 && m.dirty)) {
+        // התנגשות באותו t (הרצה ראשונה): המקומי נשאר ונדחף, כך שנתוני המשתמש לא נדרסים ע"י ברירות מחדל
+        if (!m || r.t > m.t) {
           meta.recs[r.k] = { t: r.t, h: r.del ? '' : hash(canon(r.v)), del: !!r.del, dirty: false };
           changes.push({ k: r.k, v: r.v, del: !!r.del });
         }

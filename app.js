@@ -1128,7 +1128,7 @@
         document.getElementById('ssOut').onclick = () => { Sync.signOut(); sheet.hidden = true; };
       } else {
         sheet.innerHTML = `<div class="ss-box"><h3>כניסה לסנכרון ענן</h3>
-          <p class="hint">הנתונים נשמרים במכשיר גם בלי רשת, ועולים לענן כשיש חיבור. מזינים אימייל, מקבלים קוד במייל ומקלידים אותו כאן.</p>
+          <p class="hint">הנתונים נשמרים במכשיר גם בלי רשת, ועולים לענן כשיש חיבור. מזינים אימייל ומקבלים קישור כניסה במייל.</p>
           <input type="email" id="ssEmail" dir="ltr" placeholder="אימייל" autocomplete="email">
           <div class="ss-row"><button type="button" class="btn primary" id="ssSend">שלח לי קוד</button></div>
           <input type="text" id="ssCode" dir="ltr" inputmode="numeric" placeholder="הקוד מהמייל" autocomplete="one-time-code" hidden>
