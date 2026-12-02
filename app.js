@@ -720,7 +720,7 @@
       callout.innerHTML = `
         ${phiBanner(p)}
         <div class="id-head">
-          <h2>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''}</h2>
+          <h2>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''} <span class="id-area">· ${fmt(p.dunam)} דונם</span></h2>
           <button type="button" class="btn" id="editBtn">✏️ עריכה</button>
         </div>
         ${crop27
