@@ -1139,7 +1139,7 @@
           const em = document.getElementById('ssEmail').value.trim();
           if (!/.+@.+\..+/.test(em)) { msg.textContent = 'כתובת אימייל לא תקינה'; return; }
           msg.textContent = 'שולח…';
-          try { await Sync.sendCode(em); msg.textContent = 'נשלח קוד למייל. הקלד אותו כאן.'; document.getElementById('ssCode').hidden = false; document.getElementById('ssVerify').hidden = false; document.getElementById('ssCode').focus(); }
+          try { await Sync.sendCode(em); msg.textContent = 'נשלח קישור כניסה למייל. פתח אותו באותו מכשיר (עד דקה להגעה). הקישור חד-פעמי.'; }
           catch (e) { msg.textContent = 'השליחה נכשלה (' + (e.status || 'רשת') + '). נסה שוב בעוד דקה.'; }
         };
         document.getElementById('ssVerify').onclick = async () => {

@@ -79,7 +79,7 @@
     const s = await req('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: auth.refresh }) });
     setSession(s); return auth.access;
   }
-  api.sendCode = (email) => req('/auth/v1/otp', { method: 'POST', body: JSON.stringify({ email, create_user: true }) });
+  api.sendCode = (email) => req('/auth/v1/otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'POST', body: JSON.stringify({ email, create_user: true }) });
   api.verifyCode = async (email, code) => {
     const s = await req('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: 'email', email, token: code.trim() }) });
     setSession(s, email); backupOnce(); schedule(100); emit();

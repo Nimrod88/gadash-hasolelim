@@ -24,3 +24,7 @@ create policy rec_all on public.records for all to authenticated
 4. Authentication > Email Templates > Magic Link: להחליף את הגוף ל: `קוד הכניסה שלך: {{ .Token }}`
 5. Project Settings > API: להעתיק Project URL ו-anon public key (לא service_role!) ולשלוח לבונה. הם ערכים ציבוריים בתכנון.
 הערה: בתכנית החינמית פרויקט לא פעיל שבוע נעצר זמנית; פותחים אותו מחדש בלחיצה.
+
+
+## מצב בפועל
+הפרויקט gadash-netofa הוקם (Free), ה-SQL הורץ (כולל GRANT ל-authenticated, כי ה-Data API לא מקבל טבלאות אוטומטית), Site URL ו-Redirect = כתובת האפליקציה. כניסה: קישור קסם במייל (התבנית הקבועה של Supabase; עריכת תבנית לקוד דורשת SMTP חיצוני). הוספת משתמש מורשה: `insert into members(email) values ('...');`
