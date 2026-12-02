@@ -21,7 +21,7 @@
   // ---- grow log (יומן גידול): operations + money per parcel ----
   const LS_LOG = 'gadash-log-v1';
   function loadLog() { try { const d = JSON.parse(localStorage.getItem(LS_LOG)); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch (e) { return {}; } }
-  function saveLog() { try { localStorage.setItem(LS_LOG, JSON.stringify(log)); } catch (e) { /* storage full/blocked */ } }
+  function saveLog() { try { localStorage.setItem(LS_LOG, JSON.stringify(log)); } catch (e) { /* storage full/blocked */ } if (window.GadashSync) window.GadashSync.touch(); }
   const log = loadLog(); // { [n]: [{id, date, op, note?, cost?, income?}] }
   const DEFAULT_OPS = ['חריש', 'זריעה', 'פריסת טפטוף', 'השקיה', 'דישון', 'ריסוס קוטלי עשבים', 'ריסוס קוטלי מחלות', 'ריסוס קוטלי מזיקים', 'קטיף', 'איסוף'];
 
@@ -63,7 +63,7 @@
   const LS_CROPS = 'gadash-crops-v1';
   let customCrops = [];
   try { const c = JSON.parse(localStorage.getItem(LS_CROPS)); if (Array.isArray(c)) customCrops = c.filter((x) => typeof x === 'string' && x.trim()); } catch (e) { /* fresh */ }
-  function saveCrops() { try { localStorage.setItem(LS_CROPS, JSON.stringify(customCrops)); } catch (e) { /* storage blocked */ } }
+  function saveCrops() { try { localStorage.setItem(LS_CROPS, JSON.stringify(customCrops)); } catch (e) { /* storage blocked */ } if (window.GadashSync) window.GadashSync.touch(); }
   function cropPool() { return PLAN_CHIPS.concat(customCrops.filter((c) => !PLAN_CHIPS.includes(c))); }
   const ANNUAL_BRANCHES = ['גד"ש', 'ירקות', 'שונות', 'לא מעובד'];
   function logOf(n) { return log[n] || []; }
@@ -215,6 +215,7 @@
   }
   function saveOverrides() {
     try { localStorage.setItem(LS_KEY, JSON.stringify(overrides)); } catch (e) { /* storage full/blocked */ }
+    if (window.GadashSync) window.GadashSync.touch();
   }
   const overrides = loadOverrides(); // { [n]: {name?, crop?, branch?, history?: [{year, crop}]} }
 
@@ -1071,5 +1072,88 @@
     sel = Number(m[1]);
     editing = !!m[2];
     renderMap(); renderCallout();
+  }
+
+  // ---- סנכרון ענן (sync.js; פעיל רק כש-sync-config.js מוגדר) ----
+  const Sync = window.GadashSync;
+  if (Sync && Sync.enabled) {
+    Sync.init({
+      getState: () => ({ ov: overrides, log, crops: customCrops }),
+      applyRemote: (changes) => {
+        const touched = new Set();
+        for (const ch of changes) {
+          if (ch.k === 'crops') {
+            customCrops.splice(0, customCrops.length, ...(ch.del || !Array.isArray(ch.v) ? [] : ch.v.filter((x) => typeof x === 'string' && x.trim())));
+          } else if (ch.k.startsWith('ov:')) {
+            const n = ch.k.slice(3); touched.add(Number(n));
+            if (ch.del || !ch.v) delete overrides[n]; else overrides[n] = ch.v;
+          } else if (ch.k.startsWith('lg:')) {
+            const [, n, id] = ch.k.split(':'); touched.add(Number(n));
+            const arr = (log[n] || []).filter((e) => String(e.id) !== id);
+            if (!ch.del && ch.v) arr.push(ch.v);
+            if (arr.length) log[n] = arr; else delete log[n];
+          }
+        }
+        try { localStorage.setItem(LS_KEY, JSON.stringify(overrides)); localStorage.setItem(LS_LOG, JSON.stringify(log)); localStorage.setItem(LS_CROPS, JSON.stringify(customCrops)); } catch (e) { /* full */ }
+        renderLegend(); renderMap(); renderRows(); renderSeason();
+        const busyEditing = editing || (callout.contains(document.activeElement) && document.activeElement !== callout);
+        if (sel && touched.has(sel) && !busyEditing) renderCallout();
+      },
+    });
+    const pill = document.getElementById('syncPill');
+    const sheet = document.getElementById('syncSheet');
+    pill.hidden = false;
+    const ago = (t) => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'לפני רגע' : m < 60 ? `לפני ${m} דק׳` : new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); };
+    function paintPill() {
+      const st = Sync.status();
+      const map = {
+        signedout: ['☁ לא מחובר', 'off'],
+        syncing: ['☁ מסנכרן…', 'busy'],
+        ok: ['☁ נשמר בענן ✓', 'ok'],
+        pending: [st.pending ? `☁ ממתין לשליחה (${st.pending})` : '☁ ממתין לרשת', 'warn'],
+      };
+      const [txt, cls] = map[st.state] || map.signedout;
+      pill.textContent = (!st.online && st.state !== 'signedout') ? `☁ לא מקוון${st.pending ? ` · ${st.pending} ממתינים` : ''}` : txt;
+      pill.className = 'sync-pill ' + ((!st.online && st.state !== 'signedout') ? 'warn' : cls);
+      if (!sheet.hidden) paintSheet();
+    }
+    function paintSheet() {
+      const st = Sync.status();
+      if (Sync.signedIn()) {
+        sheet.innerHTML = `<div class="ss-box"><h3>סנכרון ענן</h3>
+          <p>מחובר כ-<b dir="ltr">${esc(st.email)}</b></p>
+          <p class="hint">${st.pending ? `${st.pending} שינויים ממתינים לשליחה. ` : 'כל השינויים נשמרו. '}${st.lastOk ? 'סנכרון אחרון: ' + ago(st.lastOk) + '.' : ''}${st.lastErr ? ' שגיאה אחרונה: ' + esc(st.lastErr) : ''}</p>
+          <div class="ss-row"><button type="button" class="btn primary" id="ssNow">סנכרן עכשיו</button><button type="button" class="btn" id="ssOut">התנתק</button><button type="button" class="btn" id="ssClose">סגור</button></div></div>`;
+        document.getElementById('ssNow').onclick = () => Sync.syncNow();
+        document.getElementById('ssOut').onclick = () => { Sync.signOut(); sheet.hidden = true; };
+      } else {
+        sheet.innerHTML = `<div class="ss-box"><h3>כניסה לסנכרון ענן</h3>
+          <p class="hint">הנתונים נשמרים במכשיר גם בלי רשת, ועולים לענן כשיש חיבור. מזינים אימייל, מקבלים קוד במייל ומקלידים אותו כאן.</p>
+          <input type="email" id="ssEmail" dir="ltr" placeholder="אימייל" autocomplete="email">
+          <div class="ss-row"><button type="button" class="btn primary" id="ssSend">שלח לי קוד</button></div>
+          <input type="text" id="ssCode" dir="ltr" inputmode="numeric" placeholder="הקוד מהמייל" autocomplete="one-time-code" hidden>
+          <div class="ss-row"><button type="button" class="btn primary" id="ssVerify" hidden>אמת וחבר</button><button type="button" class="btn" id="ssClose">סגור</button></div>
+          <p class="hint" id="ssMsg"></p></div>`;
+        const msg = document.getElementById('ssMsg');
+        document.getElementById('ssSend').onclick = async () => {
+          const em = document.getElementById('ssEmail').value.trim();
+          if (!/.+@.+\..+/.test(em)) { msg.textContent = 'כתובת אימייל לא תקינה'; return; }
+          msg.textContent = 'שולח…';
+          try { await Sync.sendCode(em); msg.textContent = 'נשלח קוד למייל. הקלד אותו כאן.'; document.getElementById('ssCode').hidden = false; document.getElementById('ssVerify').hidden = false; document.getElementById('ssCode').focus(); }
+          catch (e) { msg.textContent = 'השליחה נכשלה (' + (e.status || 'רשת') + '). נסה שוב בעוד דקה.'; }
+        };
+        document.getElementById('ssVerify').onclick = async () => {
+          const em = document.getElementById('ssEmail').value.trim(), code = document.getElementById('ssCode').value;
+          msg.textContent = 'מאמת…';
+          try { await Sync.verifyCode(em, code); sheet.hidden = true; } catch (e) { msg.textContent = 'הקוד שגוי או פג תוקף.'; }
+        };
+      }
+      const c = document.getElementById('ssClose'); if (c) c.onclick = () => { sheet.hidden = true; };
+    }
+    pill.addEventListener('click', () => { sheet.hidden = !sheet.hidden; if (!sheet.hidden) paintSheet(); });
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
+    Sync.onChange(paintPill);
+    addEventListener('online', paintPill); addEventListener('offline', paintPill);
+    paintPill();
   }
 })();

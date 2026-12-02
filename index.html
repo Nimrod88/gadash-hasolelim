@@ -22,6 +22,7 @@
   <header>
     <img class="logo" src="logo.png" alt="" onerror="this.remove()">
     <h1>גד״ש נטופה</h1>
+    <button type="button" class="sync-pill" id="syncPill" hidden>☁</button>
     <p class="fact" id="fact"></p>
     <p class="intro">מפה אינטראקטיבית של הגבולות המדויקים של כל חלקה, כפי שהם בשכבת החלקות החקלאיות של משרד החקלאות, על רקע תצלום לוויין. לחיצה על חלקה מציגה את הפרטים שלה מתחת למפה.</p>
   </header>
@@ -82,6 +83,9 @@
   <footer class="closing">מקור הגבולות והנתונים: שכבת החלקות החקלאיות של משרד החקלאות וביטחון המזון, ישוב "הסוללים", נשלף ב-27.11.2026. רקע לווייני: Esri World Imagery. הנתונים מעורבים ומתעדכנים לכל חלקה בנפרד, ואינם ראיה לזכויות בקרקע.</footer>
 </main>
 <script src="parcels.js"></script>
+<div class="sync-sheet" id="syncSheet" hidden></div>
+<script src="sync-config.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });</script>
 </body>
