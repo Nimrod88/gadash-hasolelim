@@ -1,6 +1,6 @@
 // Service worker: מטמון אריחי התצלום (cache-first) + מעטפת האפליקציה (רשת קודם, גיבוי מהמטמון).
 const TILE_CACHE = 'gadash-tiles-v1';
-const SHELL_CACHE = 'gadash-shell-v8';
+const SHELL_CACHE = 'gadash-shell-v9';
 const MAX_TILES = 1500;
 const isTile = (u) => /(^|\.)arcgis(online)?\.com$/.test(u.hostname) && /\/tile\//.test(u.pathname);
 
@@ -33,7 +33,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith((async () => {
       const cache = await caches.open(SHELL_CACHE);
       try {
-        const res = await fetch(req);
+        const res = await fetch(req, { cache: 'reload' });
         if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
         return res;
       } catch (err) {
