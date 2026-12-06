@@ -251,3 +251,15 @@ header { position: relative; }
 .mp-muted { color: #8a857b; font-weight: 400; }
 .mp-open { margin-top: 8px; width: 100%; justify-content: center; }
 @media (max-width: 640px) { .map-pop { top: auto; bottom: 28px; right: 8px; left: 8px; width: auto; max-width: none; } }
+
+/* גשם נמדד ידני */
+.rm { margin-top: 8px; background: #f4f8ee; border-radius: 8px; padding: 6px 10px; font-size: 13.5px; }
+.rm summary { cursor: pointer; font-weight: 600; }
+.rm-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 8px; }
+.rm-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #6b665c; }
+.rm-form input { font: inherit; padding: 5px 8px; border: 1px solid #ddd8cf; border-radius: 6px; width: 130px; }
+.rm-form input[type=number] { width: 80px; }
+.rm-note { margin: 6px 0 0; color: #7a756b; font-size: 12px; }
+.rm-list { margin: 6px 0 0; padding: 0; list-style: none; }
+.rm-list li { padding: 2px 0; }
+.rm-del { border: 0; background: transparent; color: #a33; cursor: pointer; padding: 2px 6px; }

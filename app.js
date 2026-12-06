@@ -425,7 +425,7 @@
     const dose = t.et0 * kc.mid;                       // מ"ק לדונם (1 מ"מ = 1 מ"ק/ד')
     const total = dose * p.dunam;
     let sum = 0, effRain = 0;
-    for (const d of weather.back || []) { if (d.et0 != null) sum += d.et0 * kc.mid; effRain += effRainDay(d.rain, d.et0); }
+    for (const d of weather.back || []) { if (d.et0 != null) sum += d.et0 * kc.mid; effRain += effRainDay(measuredRain(d.date) != null ? measuredRain(d.date) : d.rain, d.et0); }
     const week = Math.max(0, sum - effRain);            // גשם יעיל לא יוצר זיכוי: המינימום 0
     const rainNote = effRain > 0 ? ` (בניכוי גשם יעיל ${n1(effRain)} מ"מ)` : '';
     return `<div class="ag-water">
@@ -473,8 +473,25 @@
     return { phi, crit: Object.values(crit), wx };
   }
   const alertsEl = document.getElementById('alerts');
+  // גשם נמדד ידנית (תחנת שכן): נשמר ביומן תחת המפתח 'rain' ולכן מסונכרן כמו שאר הרשומות
+  function measuredRain(date) { const e = logOf('rain').find((x) => x.date === date); return e ? e.mm : null; }
+  function addMeasuredRain(date, mm) {
+    log.rain = logOf('rain').filter((x) => x.date !== date).concat([{ id: Date.now(), date, mm, src: 'תחנת שכן' }]);
+    saveLog();
+  }
+  function rainMeasBlock() {
+    const rows = logOf('rain').slice().sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 7);
+    const list = rows.length ? `<ul class="rm-list">${rows.map((e) => `<li>${esc(e.date.split('-').reverse().join('.'))} · <b>${n1(e.mm)}</b> מ"מ <button type="button" class="rm-del" data-id="${e.id}" aria-label="מחיקה">✕</button></li>`).join('')}</ul>` : '';
+    return `<details class="rm"${alertsEl.dataset.rmopen === '1' ? ' open' : ''}><summary>🌧️ גשם נמדד (תחנת שכן)</summary>
+      <div class="rm-form"><label>תאריך <input type="date" id="rmDate" value="${isoLocal(-1)}" max="${isoLocal(0)}"></label>
+      <label>מ"מ <input type="number" id="rmMm" min="0" step="0.1" inputmode="decimal" placeholder="10.2"></label>
+      <button type="button" class="btn small primary" id="rmAdd">שמור</button></div>
+      <p class="rm-note">נמדד גובר על המודל בחישוב ההשקיה לאותו יום.</p>${list}</details>`;
+  }
   function renderAlerts() {
     if (!alertsEl) return;
+    const ae = document.activeElement;
+    if (ae && ae.tagName === 'INPUT' && alertsEl.contains(ae)) return;
     const d = alertData();
     const t = wxToday();
     const chip = (n) => `<button type="button" class="al-p" data-n="${n}">${n}</button>`;
@@ -483,6 +500,7 @@
       const stale = wxStaleDays();
       parts.push(`<div class="al-wx">🌤️ ${esc(weather.location && weather.location.name || 'הסוללים')}: ET0 היום <b>${n1(t.et0)}</b> מ"מ · מקס׳ <b>${Math.round(t.tmax)}°</b> · גשם צפוי היום (תחזית) <b>${n1(rainTodayForecast(t))}</b> מ"מ${rainSoFar() != null ? ` · ירד עד עכשיו (מודל) <b>${n1(rainSoFar())}</b> מ"מ` : ''}${stale != null && stale > 1 ? ` <span class="al-stale">(נתונים מלפני ${stale} ימים)</span>` : ''}</div>`);
     }
+    parts.push(rainMeasBlock());
     for (const w of d.wx) parts.push(`<div class="al-row al-rain">${esc(w.text)}${w.ns.length ? ' ' + w.ns.map(chip).join('') : ''}</div>`);
     const hot = d.phi.filter((x) => x.left <= 2);
     for (const x of d.phi) {
@@ -496,9 +514,18 @@
     const open = wasOpen != null ? wasOpen === '1' : count > 0;
     alertsEl.hidden = false;
     alertsEl.innerHTML = `<details class="al-box${count ? ' has' : ''}"${open ? ' open' : ''}><summary>🔔 מרכז התראות ומשימות היום${count ? ` <span class="al-count">${count}</span>` : ''}</summary><div class="al-body">${count ? '' : '<div class="al-row">אין התראות פעילות היום.</div>'}${parts.join('')}</div></details>`;
-    alertsEl.querySelector('details').addEventListener('toggle', (e) => { alertsEl.dataset.open = e.target.open ? '1' : '0'; });
+    alertsEl.querySelector('details').addEventListener('toggle', (e) => { if (e.target.classList.contains('al-box')) alertsEl.dataset.open = e.target.open ? '1' : '0'; });
+    const rmEl = alertsEl.querySelector('.rm'); if (rmEl) rmEl.addEventListener('toggle', () => { alertsEl.dataset.rmopen = rmEl.open ? '1' : '0'; });
   }
   if (alertsEl) alertsEl.addEventListener('click', (e) => {
+    const rmAdd = e.target.closest('#rmAdd');
+    if (rmAdd) {
+      const dt = document.getElementById('rmDate').value, mm = parseFloat(document.getElementById('rmMm').value);
+      if (dt && isFinite(mm) && mm >= 0 && mm < 400) { addMeasuredRain(dt, mm); alertsEl.dataset.rmopen = '1'; renderAlerts(); }
+      return;
+    }
+    const rmDel = e.target.closest('.rm-del');
+    if (rmDel) { log.rain = logOf('rain').filter((x) => String(x.id) !== rmDel.dataset.id); if (!log.rain.length) delete log.rain; saveLog(); renderAlerts(); return; }
     const b = e.target.closest('.al-p');
     if (!b) return;
     sel = Number(b.dataset.n); editing = false;
