@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="גד״ש נטופה">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <main class="card">
@@ -66,6 +66,27 @@
     </details>
   </section>
 
+  <section id="ordersSec">
+    <h2 class="group">הזמנות עבודה</h2>
+    <details class="acc" id="ordNewAcc">
+      <summary>+ הזמנה חדשה (ריסוס, דישון, חריש...)</summary>
+      <div class="ord-form">
+        <input list="ordTypes" id="ordType" placeholder="סוג עבודה (ריסוס, דישון...)">
+        <datalist id="ordTypes"><option value="ריסוס קוטלי עשבים"><option value="ריסוס קוטלי מחלות"><option value="ריסוס קוטלי מזיקים"><option value="דישון"><option value="חריש"><option value="זריעה"><option value="פריסת טפטוף"><option value="השקיה"><option value="קציר"></datalist>
+        <input type="text" id="ordParcels" placeholder="חלקות, מספרים עם פסיק (למשל 2,3,5)" inputmode="text" dir="rtl">
+        <input type="text" id="ordMaterial" placeholder="חומר / תכשיר">
+        <input type="text" id="ordDose" placeholder="מינון (למשל 150 סמ״ק לדונם)">
+        <input type="text" id="ordWho" placeholder="קבלן / עובד">
+        <label class="ord-lbl">מועד רצוי <input type="date" id="ordDue"></label>
+        <input type="text" id="ordNote" placeholder="הערה (רשות)">
+        <button type="button" class="btn primary" id="ordAdd">צור הזמנה</button>
+        <p class="hint" id="ordMsg"></p>
+      </div>
+    </details>
+    <div id="ordList"></div>
+    <p class="caption">ההזמנות נשמרות באפליקציה בלבד ולא נשלחות לאף אחד. כשמסמנים "בוצע" אפשר להזין עלות, והעבודה נרשמת ביומן של כל חלקה (כולל עלות, שנכנסת לרווחיות).</p>
+  </section>
+
   <section class="data-tools">
     <h2 class="group">הנתונים שלי</h2>
     <p class="caption">עריכות (שמות חלקות, גידולים, תאריכים) ויומן הגידול נשמרים על המכשיר הזה בלבד. כדאי לייצא מדי פעם כגיבוי, ואפשר לייבא במכשיר אחר.</p>
@@ -84,11 +105,11 @@
 
   <footer class="closing">מקור הגבולות והנתונים: שכבת החלקות החקלאיות של משרד החקלאות וביטחון המזון, ישוב "הסוללים", נשלף ב-27.11.2026. רקע לווייני: Esri World Imagery. הנתונים מעורבים ומתעדכנים לכל חלקה בנפרד, ואינם ראיה לזכויות בקרקע.</footer>
 </main>
-<script src="parcels.js?v=14"></script>
+<script src="parcels.js?v=15"></script>
 <div class="sync-sheet" id="syncSheet" hidden></div>
-<script src="sync-config.js?v=14"></script>
-<script src="sync.js?v=14"></script>
-<script src="app.js?v=14"></script>
+<script src="sync-config.js?v=15"></script>
+<script src="sync.js?v=15"></script>
+<script src="app.js?v=15"></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });</script>
 </body>
 </html>

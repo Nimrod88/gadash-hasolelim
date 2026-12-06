@@ -445,6 +445,86 @@
     return `<div class="rotwarn">🔁 ⚠️ ${vs.map((v) => esc(rotText(p, crop, v))).join('<br>')}${undo}<div class="rot-note">אפשר להמשיך אם החלטת אחרת, זו אזהרה ולא חסימה. אם הנתון על ההיסטוריה שגוי, תקן בעריכת החלקה.</div></div>`;
   }
 
+  // ---- הזמנות עבודה (log.orders, מסונכרן כמו שאר היומן) ----
+  // הזמנה: {id, created, due, type, parcels:[n..], material, dose, who, note, status:'pending'|'done', doneAt?, cost?}
+  const ordersOf = () => log.orders || (log.orders = []);
+  const ordParcels = (o) => o.parcels.map((n) => parcels.find((p) => p.n === n)).filter(Boolean);
+  const ordArea = (o) => ordParcels(o).reduce((s, p) => s + p.dunam, 0);
+  const fmtD = (d) => (d ? String(d).split('-').reverse().join('.') : '');
+  function ordText(o) {
+    const ps = o.parcels.map((n) => { const nm = getName(parcels.find((p) => p.n === n) || {}); return nm ? `${n} (${nm})` : n; }).join(', ');
+    return [`הזמנת עבודה: ${o.type}`, `חלקות: ${ps} (${fmt(ordArea(o))} דונם)`, o.material ? `חומר: ${o.material}` : '', o.dose ? `מינון: ${o.dose}` : '', o.due ? `מועד רצוי: ${fmtD(o.due)}` : '', o.who ? `מבצע: ${o.who}` : '', o.note ? `הערה: ${o.note}` : ''].filter(Boolean).join('\n');
+  }
+  function ordCard(o) {
+    const late = o.status === 'pending' && o.due && o.due < todayStr();
+    const ps = o.parcels.map((n) => `<button type="button" class="al-p" data-n="${n}">${n}</button>`).join('');
+    const head = `<b>${esc(o.type)}</b> · ${fmt(ordArea(o))} דונם ${ps}`;
+    const meta = [o.material ? `חומר: ${esc(o.material)}` : '', o.dose ? `מינון: ${esc(o.dose)}` : '', o.who ? `מבצע: ${esc(o.who)}` : '', o.note ? esc(o.note) : ''].filter(Boolean).join(' · ');
+    if (o.status === 'done') return `<div class="ord done" data-id="${o.id}"><div>✅ ${head}</div><div class="ord-meta">בוצע ${fmtD(o.doneAt)}${o.cost ? ` · עלות ${fmtIls(o.cost)}` : ''}${meta ? ' · ' + meta : ''}</div><div class="ord-act"><button type="button" class="btn small" data-act="reopen">החזר לממתין</button></div></div>`;
+    return `<div class="ord${late ? ' late' : ''}" data-id="${o.id}"><div>${late ? '⚠️' : '🛠'} ${head}</div><div class="ord-meta">${o.due ? `מועד: ${fmtD(o.due)}${late ? ' (עבר)' : ''}` : 'ללא מועד'}${meta ? ' · ' + meta : ''}</div>
+      <div class="ord-act"><button type="button" class="btn small primary" data-act="done">בוצע</button><button type="button" class="btn small" data-act="copy">העתק טקסט</button><button type="button" class="btn small" data-act="del">מחק</button></div>
+      <div class="ord-done" hidden><input type="date" class="od-date" value="${todayStr()}"><input type="number" class="od-cost" placeholder="עלות כוללת ₪ (רשות)" min="0" inputmode="decimal">${isSpray(o.type) ? '<input type="number" class="od-phi" placeholder="ימי המתנה PHI (רשות)" min="0" inputmode="numeric">' : ''}<button type="button" class="btn small primary" data-act="confirm">שמור כבוצע</button></div></div>`;
+  }
+  function renderOrders() {
+    const el = document.getElementById('ordList');
+    if (!el) return;
+    const all = ordersOf();
+    const pend = all.filter((o) => o.status !== 'done').sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+    const done = all.filter((o) => o.status === 'done').sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
+    el.innerHTML = (pend.length ? pend.map(ordCard).join('') : '<p class="mp-muted ord-empty">אין הזמנות ממתינות.</p>')
+      + (done.length ? `<details class="acc"><summary>בוצעו (${done.length})</summary>${done.map(ordCard).join('')}</details>` : '');
+  }
+  function ordersBlock(p) {
+    const mine = ordersOf().filter((o) => o.status !== 'done' && o.parcels.includes(p.n));
+    const lines = mine.map((o) => `<li>${esc(o.type)}${o.due ? ` · ${fmtD(o.due)}` : ''}${o.material ? ` · ${esc(o.material)}` : ''}${o.who ? ` · ${esc(o.who)}` : ''}</li>`).join('');
+    return `<div class="ord-card"><b>🛠 הזמנות עבודה${mine.length ? ` (${mine.length} ממתינות)` : ''}</b>${lines ? `<ul>${lines}</ul>` : ' <span class="mp-muted">אין</span>'} <button type="button" class="btn small" id="ordForParcel">+ הזמנה לחלקה ${p.n}</button></div>`;
+  }
+  function markDone(o, date, cost, phi) {
+    o.status = 'done'; o.doneAt = date; if (cost > 0) o.cost = cost; else delete o.cost;
+    const area = ordArea(o);
+    ordParcels(o).forEach((p, i) => {
+      const e = { id: Date.now() + i, date, op: o.type, orderId: o.id };
+      if (o.material) e.chem = o.material;
+      const note = [o.dose ? 'מינון ' + o.dose : '', o.who ? 'מבצע ' + o.who : '', o.note].filter(Boolean).join(' · ');
+      if (note) e.note = note;
+      if (cost > 0 && area > 0) e.cost = Math.round(cost * p.dunam / area * 100) / 100;
+      if (phi > 0 && isSpray(o.type)) e.phi = phi;
+      (log[p.n] = log[p.n] || []).push(e);
+    });
+  }
+  function reopenOrder(o) {
+    for (const k of Object.keys(log)) if (k !== 'orders' && k !== 'rain') log[k] = (log[k] || []).filter((e) => e.orderId !== o.id);
+    o.status = 'pending'; delete o.doneAt; delete o.cost;
+  }
+  function afterOrderChange() { saveLog(); renderOrders(); renderSeason(); if (sel) renderCallout(); }
+  (function initOrders() {
+    const list = document.getElementById('ordList'); if (!list) return;
+    list.addEventListener('click', (ev) => {
+      const al = ev.target.closest('.al-p'); if (al) { sel = Number(al.dataset.n); editing = false; renderMap(); renderCallout(); callout.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      const b = ev.target.closest('button[data-act]'); if (!b) return;
+      const card = b.closest('.ord'); const o = ordersOf().find((x) => String(x.id) === card.dataset.id); if (!o) return;
+      const act = b.dataset.act;
+      if (act === 'done') { card.querySelector('.ord-done').hidden = false; return; }
+      if (act === 'confirm') { markDone(o, card.querySelector('.od-date').value || todayStr(), Number(card.querySelector('.od-cost').value) || 0, card.querySelector('.od-phi') ? Math.round(Number(card.querySelector('.od-phi').value)) || 0 : 0); afterOrderChange(); return; }
+      if (act === 'reopen') { reopenOrder(o); afterOrderChange(); return; }
+      if (act === 'del') { if (confirm('למחוק את ההזמנה?')) { if (o.status === 'done') reopenOrder(o); log.orders = ordersOf().filter((x) => x !== o); afterOrderChange(); } return; }
+      if (act === 'copy') { const t = ordText(o); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = 'הועתק ✓'; }).catch(() => { prompt('העתק:', t); }); }
+    });
+    document.getElementById('ordAdd').addEventListener('click', () => {
+      const msg = document.getElementById('ordMsg');
+      const type = document.getElementById('ordType').value.trim();
+      const ns = [...new Set(document.getElementById('ordParcels').value.split(/[^0-9]+/).filter(Boolean).map(Number))];
+      const bad = ns.filter((n) => !parcels.some((p) => p.n === n));
+      if (!type) { msg.textContent = 'חסר סוג עבודה'; return; }
+      if (!ns.length || bad.length) { msg.textContent = bad.length ? `חלקות לא קיימות: ${bad.join(', ')}` : 'חסרות חלקות'; return; }
+      const v = (id) => document.getElementById(id).value.trim();
+      ordersOf().push({ id: Date.now(), created: todayStr(), due: document.getElementById('ordDue').value || '', type, parcels: ns, material: v('ordMaterial'), dose: v('ordDose'), who: v('ordWho'), note: v('ordNote'), status: 'pending' });
+      ['ordType', 'ordParcels', 'ordMaterial', 'ordDose', 'ordWho', 'ordDue', 'ordNote'].forEach((id) => { document.getElementById(id).value = ''; });
+      msg.textContent = 'ההזמנה נוצרה ✓';
+      afterOrderChange();
+    });
+  })();
+
   // ---- סטטוס אגרונומי עכשיו (agronomy-rules.json, נגזר מ-protocols.json) ----
   let agroRules = null;
   fetch('agronomy-rules.json').then((r) => (r.ok ? r.json() : null)).then((d) => { agroRules = d; if (sel) renderCallout(); renderAlerts(); }).catch(() => {});
@@ -971,6 +1051,7 @@
         ${agroBlock(p)}
         ${cropfix}
         ${rotBlock(p)}
+        ${ordersBlock(p)}
         ${phenoLine}
         ${ndviBlock(p)}
         ${protocolBlock(p)}
@@ -1022,6 +1103,8 @@
         document.getElementById('cfAddGo').addEventListener('click', doAddCrop);
         document.getElementById('cfAddName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doAddCrop(); } });
       }
+      const ordFor = document.getElementById('ordForParcel');
+      if (ordFor) ordFor.addEventListener('click', () => { const a = document.getElementById('ordNewAcc'); a.open = true; document.getElementById('ordParcels').value = String(p.n); a.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => document.getElementById('ordType').focus(), 400); });
       const rotUndo = document.getElementById('rotUndo');
       if (rotUndo) rotUndo.addEventListener('click', () => {
         const o = overrides[p.n] = overrides[p.n] || {};
@@ -1445,6 +1528,7 @@
   document.getElementById('exportCsvBtn').addEventListener('click', exportLogCsv);
   renderFact();
   renderSeason();
+  renderOrders();
   renderLegend(); renderMap(); renderRows(); renderAlerts();
 
   // deep link: #p=12 selects parcel 12, #p=12,e opens its edit form
