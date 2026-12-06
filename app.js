@@ -377,6 +377,23 @@
   fetch('weather.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (d && d.today && Array.isArray(d.back)) { weather = d; if (sel) renderCallout(); renderAlerts(); }
   }).catch(() => {});
+  // גשם שירד עד עכשיו (מודל, לא מדידה): סכום שעות היום שהסתיימו, מ-Open-Meteo חי; גיבוי: weather.json
+  let wxLive = null;
+  function sumSoFar(times, vals) {
+    const now = new Date(), today = isoLocal(0), h = now.getHours();
+    let sum = 0, any = false;
+    (times || []).forEach((t, i) => { if (String(t).slice(0, 10) === today && Number(String(t).slice(11, 13)) < h && vals[i] != null) { sum += vals[i]; any = true; } });
+    return any ? sum : null;
+  }
+  fetch('https://api.open-meteo.com/v1/forecast?latitude=32.74&longitude=35.24&timezone=Asia/Jerusalem&hourly=precipitation&daily=precipitation_sum&forecast_days=1')
+    .then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (d && d.hourly && d.daily) { wxLive = { total: d.daily.precipitation_sum[0], sofar: sumSoFar(d.hourly.time, d.hourly.precipitation), at: new Date() }; renderAlerts(); }
+    }).catch(() => {});
+  function rainSoFar() {
+    if (wxLive && wxLive.sofar != null) return wxLive.sofar;
+    return weather && weather.hourly ? sumSoFar(weather.hourly.time, weather.hourly.precipitation) : null;
+  }
+  function rainTodayForecast(t) { return wxLive && wxLive.total != null ? wxLive.total : (t.rain || 0); }
   const wxDay = (iso) => weather && ([weather.today].concat(weather.back || [], weather.forecast || []).find((x) => x && x.date === iso) || null);
   const isoLocal = (off) => { const d = new Date(); d.setDate(d.getDate() + (off || 0)); return d.toLocaleDateString('en-CA'); };
   function wxToday() { return wxDay(isoLocal(0)) || (weather && weather.today) || null; }
@@ -413,7 +430,7 @@
     const rainNote = effRain > 0 ? ` (בניכוי גשם יעיל ${n1(effRain)} מ"מ)` : '';
     return `<div class="ag-water">
       <div class="ag-wl">💧 מומלץ היום: <b>${n1(dose)} מ"ק/ד'</b> (סה"כ <b>${n1(total)} מ"ק</b> לחלקה) · 7 ימים: <b>${n1(week)} מ"ק/ד'</b>${rainNote}</div>
-      <div class="ag-wsub">ET0 ${n1(t.et0)} מ"מ × Kc ${esc(kc.txt)}${kc.lo !== kc.hi ? ` (אמצע ${n1(kc.mid)})` : ''}${t.rain >= 1 ? ` · היום ירד ${n1(t.rain)} מ"מ גשם` : ''}${stale != null && stale > 1 ? ` · נתוני מזג אוויר ישנים (${stale} ימים)` : ''}</div>
+      <div class="ag-wsub">ET0 ${n1(t.et0)} מ"מ × Kc ${esc(kc.txt)}${kc.lo !== kc.hi ? ` (אמצע ${n1(kc.mid)})` : ''}${t.rain >= 1 ? ` · תחזית גשם להיום ${n1(t.rain)} מ"מ` : ''}${stale != null && stale > 1 ? ` · נתוני מזג אוויר ישנים (${stale} ימים)` : ''}</div>
     </div>`;
   }
   // ---- מרכז התראות ומשימות היום ----
@@ -449,7 +466,7 @@
       if (heavyToday || heavyTmr) {
         const mm = heavyToday ? t.rain : f.rain;
         const vines = parcels.filter((p) => shahamKey(getCrop27(p)) === 'כרם').map((p) => p.n);
-        wx.push({ text: `🌧️ ${heavyToday ? `ירדו היום ${n1(mm)} מ"מ` : `צפויים מחר ${n1(mm)} מ"מ`}. בדוק כניסת כלים לקרקע כבדה, ואל תשקה.`, ns: [] });
+        wx.push({ text: `🌧️ ${heavyToday ? `צפויים היום (תחזית) ${n1(mm)} מ"מ` : `צפויים מחר ${n1(mm)} מ"מ`}. בדוק כניסת כלים לקרקע כבדה, ואל תשקה.`, ns: [] });
         if (vines.length) wx.push({ text: `🍇 גשם ולחות: סיכון לכימשון (Downy mildew) בכרם. שקול ניטור וטיפול מונע.`, ns: vines });
       }
     }
@@ -464,7 +481,7 @@
     const parts = [];
     if (t) {
       const stale = wxStaleDays();
-      parts.push(`<div class="al-wx">🌤️ ${esc(weather.location && weather.location.name || 'הסוללים')}: ET0 היום <b>${n1(t.et0)}</b> מ"מ · מקס׳ <b>${Math.round(t.tmax)}°</b> · גשם 24 שעות <b>${n1(t.rain || 0)}</b> מ"מ${stale != null && stale > 1 ? ` <span class="al-stale">(נתונים מלפני ${stale} ימים)</span>` : ''}</div>`);
+      parts.push(`<div class="al-wx">🌤️ ${esc(weather.location && weather.location.name || 'הסוללים')}: ET0 היום <b>${n1(t.et0)}</b> מ"מ · מקס׳ <b>${Math.round(t.tmax)}°</b> · גשם צפוי היום (תחזית) <b>${n1(rainTodayForecast(t))}</b> מ"מ${rainSoFar() != null ? ` · ירד עד עכשיו (מודל) <b>${n1(rainSoFar())}</b> מ"מ` : ''}${stale != null && stale > 1 ? ` <span class="al-stale">(נתונים מלפני ${stale} ימים)</span>` : ''}</div>`);
     }
     for (const w of d.wx) parts.push(`<div class="al-row al-rain">${esc(w.text)}${w.ns.length ? ' ' + w.ns.map(chip).join('') : ''}</div>`);
     const hot = d.phi.filter((x) => x.left <= 2);
@@ -672,8 +689,39 @@
     parcelLayer.innerHTML = s;
   }
 
+  // ---- popup על המפה (עובד גם במסך מלא) ----
+  const mapPop = document.createElement('div');
+  mapPop.className = 'map-pop'; mapPop.hidden = true;
+  mapWrap.appendChild(mapPop);
+  ['pointerdown', 'pointerup', 'wheel', 'click', 'dblclick', 'touchstart'].forEach((ev) => mapPop.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+  function renderPop() {
+    const p = parcels.find((x) => x.n === sel);
+    if (!p) { mapPop.hidden = true; mapPop.innerHTML = ''; return; }
+    const nm = getName(p), c27 = getCrop27(p), crop = c27 || getCrop(p);
+    let status = '<span class="mp-muted">אין שלב אגרונומי מוגדר</span>';
+    try {
+      const a = agroStage(p);
+      if (a && a.st) status = `${esc(a.st.stage)}${a.st.critical ? ' <span class="ag-flag">⚠ חלון קריטי</span>' : ''}`;
+      else if (a) status = `<span class="mp-muted">${esc(a.note || 'אין שלב תואם כרגע')}</span>`;
+    } catch (e) { /* ignore */ }
+    mapPop.innerHTML = `<div class="mp-head"><b>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''}</b><button type="button" class="mp-x" aria-label="סגור">✕</button></div>
+      <div class="mp-kv"><span>גידול</span><b>${crop ? esc(crop) : '<i class="unc">טרם שויך</i>'}</b></div>
+      <div class="mp-kv"><span>שטח</span><b>${fmt(p.dunam)} דונם</b></div>
+      <div class="mp-kv"><span>ענף</span><b>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</b></div>
+      <div class="mp-kv"><span>סטטוס</span><b>${status}</b></div>
+      <button type="button" class="btn primary small mp-open">פרטים מלאים</button>`;
+    mapPop.hidden = false;
+    mapPop.querySelector('.mp-x').addEventListener('click', () => { sel = null; editing = false; renderMap(); renderCallout(); });
+    mapPop.querySelector('.mp-open').addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      mapWrap.classList.remove('fs-fallback'); setFsBtn();
+      setTimeout(() => callout.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+    });
+  }
+
   // ---- parcel identity card ----
   function renderCallout() {
+    renderPop();
     const p = parcels.find((x) => x.n === sel);
     if (!p) { callout.innerHTML = ''; callout.hidden = true; editing = false; return; }
     callout.hidden = false;
@@ -986,7 +1034,7 @@
   svg.addEventListener('pointerdown', (e) => {
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { svg.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY, moved: false };
+    if (ptrs.size === 1) { const tp = e.target.closest && e.target.closest('path[data-n]'); drag = { x: e.clientX, y: e.clientY, moved: false, n: tp ? Number(tp.dataset.n) : null }; }
     else if (ptrs.size === 2) { if (drag) drag.moved = true; else drag = { x: 0, y: 0, moved: true }; pinch = pinchState(); }
   });
   svg.addEventListener('pointermove', (e) => {
@@ -1015,10 +1063,13 @@
     if (ptrs.size === 1) { const [p] = [...ptrs.values()]; if (drag) { drag.x = p.x; drag.y = p.y; } }
     if (ptrs.size === 0) setTimeout(() => { drag = null; }, 0);
   };
-  svg.addEventListener('pointerup', endDrag);
+  // בחירת חלקה ב-pointerup: pointer capture מפנה את ה-click ל-svg ולכן click על path לא עבד
+  svg.addEventListener('pointerup', (e) => {
+    if (drag && !drag.moved && ptrs.size === 1 && drag.n != null && e.button <= 0) pick(drag.n);
+    endDrag(e);
+  });
   svg.addEventListener('pointercancel', endDrag);
   svg.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') endDrag(e); });
-  svg.addEventListener('click', (e) => { const t = e.target.closest('path[data-n]'); if (t) pick(Number(t.dataset.n)); });
   svg.addEventListener('wheel', (e) => {
     e.preventDefault();
     const r = svg.getBoundingClientRect();

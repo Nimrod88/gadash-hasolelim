@@ -3,13 +3,15 @@
 import json, sys, urllib.request, datetime
 
 URL = ("https://api.open-meteo.com/v1/forecast?latitude=32.74&longitude=35.24&timezone=Asia/Jerusalem"
-       "&daily=et0_fao_evapotranspiration,precipitation_sum,temperature_2m_max&past_days=7&forecast_days=4")
+       "&daily=et0_fao_evapotranspiration,precipitation_sum,temperature_2m_max&hourly=precipitation&past_days=7&forecast_days=4")
 
 
 def main():
     req = urllib.request.Request(URL, headers={"User-Agent": "gadash-netofa/1.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
-        d = json.load(r)["daily"]
+        full = json.load(r)
+        d = full["daily"]
+    hh = full.get("hourly", {})
     days = []
     for i, t in enumerate(d["time"]):
         days.append({"date": t, "et0": d["et0_fao_evapotranspiration"][i],
@@ -24,6 +26,8 @@ def main():
         "today": days[ti],
         "back": days[:ti],
         "forecast": days[ti + 1:],
+        "hourly": {"time": [t for t in hh.get("time", []) if t[:10] == days[ti]["date"]],
+                   "precipitation": [v for t, v in zip(hh.get("time", []), hh.get("precipitation", [])) if t[:10] == days[ti]["date"]]},
     }
     with open("weather.json", "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)

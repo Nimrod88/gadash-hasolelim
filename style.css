@@ -239,3 +239,15 @@ header { position: relative; }
 #log-water[hidden] { display: none; }
 #log-water { width: 100%; box-sizing: border-box; }
 .id-head .id-area{font-weight:600;color:#2f6b3a;white-space:nowrap}
+
+/* popup חלקה על המפה */
+.map-pop { position: absolute; top: 10px; right: 10px; width: 290px; max-width: calc(100% - 20px); box-sizing: border-box; background: rgba(255,255,255,0.97); color: #1c1a17; border-radius: 10px; padding: 10px 12px; box-shadow: 0 4px 18px rgba(0,0,0,0.35); font-size: 14px; z-index: 5; cursor: default; }
+.map-pop[hidden] { display: none; }
+.mp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 16px; }
+.mp-x { border: 0; background: transparent; font-size: 18px; line-height: 1; cursor: pointer; padding: 6px; color: #666; }
+.mp-kv { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-top: 1px solid #eee; }
+.mp-kv span { color: #7a756b; white-space: nowrap; }
+.mp-kv b { text-align: left; font-weight: 600; }
+.mp-muted { color: #8a857b; font-weight: 400; }
+.mp-open { margin-top: 8px; width: 100%; justify-content: center; }
+@media (max-width: 640px) { .map-pop { top: auto; bottom: 28px; right: 8px; left: 8px; width: auto; max-width: none; } }
