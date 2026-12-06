@@ -268,3 +268,11 @@ header { position: relative; }
 .hs-mode { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 10px; font-size: 13px; color: #6b665c; }
 .hs-mbtn { border: 1px solid #ddd8cf; background: #fff; border-radius: 14px; padding: 3px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 .hs-mbtn[data-on="true"] { background: #2f5d3a; border-color: #2f5d3a; color: #fff; font-weight: 600; }
+
+/* הוצאות */
+.exp-sum { margin: 8px 0; font-size: 14px; }
+.exp summary { cursor: pointer; }
+.exp-cats { margin: 6px 0; color: #5a554b; font-size: 13px; }
+.exp-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.exp-tbl td { padding: 4px 6px; border-top: 1px solid #eee; vertical-align: top; }
+.exp-tbl td.money { text-align: left; direction: ltr; white-space: nowrap; font-variant-numeric: tabular-nums; }

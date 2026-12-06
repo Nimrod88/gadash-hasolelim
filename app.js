@@ -755,6 +755,41 @@
     parcelLayer.innerHTML = s;
   }
 
+  // ---- הוצאות מחשבוניות (expenses.json), משויכות לגושים ----
+  // כל הוצאה: {id, date, vendor, category, amount (₪ לפני מע"מ אם ידוע), gross?, note?, invoice?, items?, parcels:[n..] (פיצול לפי דונם) או alloc:[{n, amount}] (פיצול מפורש)}
+  let expenses = [];
+  const LS_EXP = 'gadash-expenses-cache-v1';
+  try { const c = JSON.parse(localStorage.getItem(LS_EXP)); if (Array.isArray(c)) expenses = c; } catch (e) { /* none */ }
+  fetch('expenses.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d && Array.isArray(d.expenses)) {
+      expenses = d.expenses;
+      try { localStorage.setItem(LS_EXP, JSON.stringify(expenses)); } catch (e) { /* ignore */ }
+      if (sel) renderCallout();
+    }
+  }).catch(() => {});
+  // חלק הגוש בהוצאה
+  function expShare(x, n) {
+    if (Array.isArray(x.alloc)) { const a = x.alloc.find((y) => Number(y.n) === n); return a ? Number(a.amount) || 0 : 0; }
+    const ps = Array.isArray(x.parcels) ? x.parcels.map(Number) : [];
+    if (!ps.includes(n)) return 0;
+    const tot = ps.reduce((sum, k) => { const q = parcels.find((z) => z.n === k); return sum + (q ? q.dunam : 0); }, 0);
+    const me = parcels.find((z) => z.n === n);
+    return tot > 0 && me ? (Number(x.amount) || 0) * me.dunam / tot : 0;
+  }
+  function expenseBlock(p) {
+    const mine = expenses.map((x) => ({ x, v: expShare(x, p.n) })).filter((r) => r.v > 0).sort((a, b) => (a.x.date < b.x.date ? 1 : -1));
+    if (!mine.length) return `<p class="exp-sum exp-empty">💰 הוצאות מחשבוניות: <span class="mp-muted">עדיין אין</span></p>`;
+    const total = mine.reduce((sum, r) => sum + r.v, 0);
+    const byCat = {};
+    mine.forEach((r) => { const c = r.x.category || 'אחר'; byCat[c] = (byCat[c] || 0) + r.v; });
+    const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${esc(c)} ${fmtIls(v)}`).join(' · ');
+    const perD = p.dunam ? ` · ${fmtIls(total / p.dunam)} לדונם` : '';
+    return `<details class="acc exp"><summary>💰 סה"כ הושקע בחלקה: <b>${fmtIls(total)}</b>${perD}</summary>
+      <p class="exp-cats">${cats}</p>
+      <table class="exp-tbl"><tbody>${mine.map((r) => `<tr><td>${esc(String(r.x.date || '').split('-').reverse().join('.'))}</td><td>${esc(r.x.vendor || '')}${r.x.note ? `<span class="rname">${esc(r.x.note)}</span>` : ''}</td><td>${esc(r.x.category || '')}</td><td class="money">${fmtIls(r.v)}${(Array.isArray(r.x.parcels) ? r.x.parcels.length : Array.isArray(r.x.alloc) ? r.x.alloc.length : 1) > 1 ? ' <span class="mp-muted">(חלק מחשבונית)</span>' : ''}</td></tr>`).join('')}</tbody></table>
+      <p class="rm-note">הסכומים מחשבוניות שנקלטו בוואטסאפ, ללא מע"מ כשידוע. חשבונית על כמה גושים מחולקת לפי דונם אם לא צוין אחרת.</p></details>`;
+  }
+
   // ---- popup על המפה (עובד גם במסך מלא) ----
   const mapPop = document.createElement('div');
   mapPop.className = 'map-pop'; mapPop.hidden = true;
@@ -846,6 +881,7 @@
         ${ndviBlock(p)}
         ${protocolBlock(p)}
         ${shahamBlock(p)}
+        ${expenseBlock(p)}
         <details class="acc" id="phAcc"${ov.sowing || ov.pheno ? '' : ''}><summary>זריעה ושלב פנולוגי</summary>
           <div class="phgrid"><label>תאריך זריעה <input type="date" id="ph-sow" value="${esc(ov.sowing || '')}"></label>
           <label>תאריך השקיית הנבטה <input type="date" id="ph-germ" value="${esc(ov.germination || '')}"></label>
