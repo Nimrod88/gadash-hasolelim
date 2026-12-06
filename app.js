@@ -67,23 +67,73 @@
   function cropPool() { return PLAN_CHIPS.concat(customCrops.filter((c) => !PLAN_CHIPS.includes(c))); }
   const ANNUAL_BRANCHES = ['גד"ש', 'ירקות', 'שונות', 'לא מעובד'];
   function logOf(n) { return log[n] || []; }
-  function logSums(n) {
-    let cost = 0, income = 0;
-    for (const e of logOf(n)) { cost += e.cost || 0; income += e.income || 0; }
-    return { cost, income, profit: income - cost };
+  // ---- ספר רווחיות: חשבוניות (expenses.json) + יומן (עלות/הכנסה) + הכנסות (incomes.json) ----
+  // הוצאה: {id, date, vendor, category, amount (₪ לפני מע"מ), parcels:[n..] (פיצול לפי דונם) או alloc:[{n, amount}], covers?:["חלקה:מזהה-יומן"]}
+  // הכנסה (תעודת שקילה / מכירה): {id, date, buyer, crop, tons, amount, parcels:[n..] או alloc:[{n, amount, tons}], ticket?, note?}
+  // מניעת כפל: רשומת יומן עם שדה inv = מזהה חשבונית קיימת, או הוצאה עם covers, לא נספרת פעמיים (נספרת החשבונית).
+  let expenses = [];
+  let incomes = [];
+  const LS_EXP = 'gadash-expenses-cache-v1';
+  const LS_INC = 'gadash-incomes-cache-v1';
+  try { const c = JSON.parse(localStorage.getItem(LS_EXP)); if (Array.isArray(c)) expenses = c; } catch (e) { /* none */ }
+  try { const c = JSON.parse(localStorage.getItem(LS_INC)); if (Array.isArray(c)) incomes = c; } catch (e) { /* none */ }
+  function refreshAfterData() { try { if (sel) renderCallout(); renderSeason(); } catch (e) { /* not ready */ } }
+  fetch('expenses.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d && Array.isArray(d.expenses)) {
+      expenses = d.expenses;
+      try { localStorage.setItem(LS_EXP, JSON.stringify(expenses)); } catch (e) { /* ignore */ }
+      refreshAfterData();
+    }
+  }).catch(() => {});
+  fetch('incomes.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d && Array.isArray(d.incomes)) {
+      incomes = d.incomes;
+      try { localStorage.setItem(LS_INC, JSON.stringify(incomes)); } catch (e) { /* ignore */ }
+      refreshAfterData();
+    }
+  }).catch(() => {});
+  // חלק הגוש ברשומה (amount או tons), מפוצל לפי דונם אם לא צוין אחרת
+  function shareOf(x, n, field) {
+    if (Array.isArray(x.alloc)) { const a = x.alloc.find((y) => Number(y.n) === n); return a ? Number(a[field]) || 0 : 0; }
+    const ps = Array.isArray(x.parcels) ? x.parcels.map(Number) : [];
+    if (!ps.includes(n)) return 0;
+    const tot = ps.reduce((sum, k) => { const q = parcels.find((z) => z.n === k); return sum + (q ? q.dunam : 0); }, 0);
+    const me = parcels.find((z) => z.n === n);
+    return tot > 0 && me ? (Number(x[field]) || 0) * me.dunam / tot : 0;
   }
+  const expShare = (x, n) => shareOf(x, n, 'amount');
+  // רשומות יומן שהעלות שלהן כבר נספרת דרך חשבונית
+  function logCostCovered(n, e) {
+    if (e.inv && expenses.some((x) => x.id === e.inv)) return true;
+    return expenses.some((x) => Array.isArray(x.covers) && x.covers.includes(`${n}:${e.id}`));
+  }
+  // כל מה שנספר לחלקה: מקורות, קטגוריות, הכנסות, תפוקה
+  function ledger(n) {
+    const costItems = [], incItems = [];
+    for (const x of expenses) { const v = expShare(x, n); if (v > 0) costItems.push({ src: 'inv', date: x.date || '', label: x.vendor || '', note: x.note || '', cat: x.category || 'אחר', v, part: (Array.isArray(x.parcels) ? x.parcels.length : Array.isArray(x.alloc) ? x.alloc.length : 1) > 1 }); }
+    for (const e of logOf(n)) {
+      if (e.cost > 0 && !logCostCovered(n, e)) costItems.push({ src: 'log', date: e.date || '', label: e.op || '', note: e.note || '', cat: e.op || 'יומן', v: e.cost });
+      if (e.income > 0) incItems.push({ src: 'log', date: e.date || '', label: e.op || '', note: e.note || '', v: e.income, tons: 0 });
+    }
+    for (const x of incomes) { const v = shareOf(x, n, 'amount'); const t = shareOf(x, n, 'tons'); if (v > 0 || t > 0) incItems.push({ src: 'inc', date: x.date || '', label: x.buyer || x.crop || 'מכירה', note: x.note || '', v, tons: t }); }
+    const sum = (arr, f) => arr.reduce((t, i) => t + f(i), 0);
+    const cost = sum(costItems, (i) => i.v), income = sum(incItems, (i) => i.v), tons = sum(incItems, (i) => i.tons);
+    return { costItems, incItems, cost, income, profit: income - cost, tons, invCost: sum(costItems.filter((i) => i.src === 'inv'), (i) => i.v), logCost: sum(costItems.filter((i) => i.src === 'log'), (i) => i.v) };
+  }
+  function logSums(n) { const l = ledger(n); return { cost: l.cost, income: l.income, profit: l.profit, tons: l.tons }; }
   const fmtIls = (v) => `${v < 0 ? '\u2212' : ''}${Math.abs(Math.round(v)).toLocaleString('he-IL')} \u20aa`;
   const todayStr = () => new Date().toLocaleDateString('en-CA');
   function seasonAgg() {
     const byCrop = {};
     let any = false;
     for (const p of parcels) {
-      if (!logOf(p.n).length) continue;
-      any = true;
       const s = logSums(p.n);
+      if (!logOf(p.n).length && !s.cost && !s.income) continue;
+      any = true;
       const c = getCrop27(p) || UNASSIGNED;
-      const g = byCrop[c] = byCrop[c] || { n: 0, dunam: 0, cost: 0, income: 0 };
-      g.n++; g.dunam += p.dunam; g.cost += s.cost; g.income += s.income;
+      const g = byCrop[c] = byCrop[c] || { n: 0, dunam: 0, cost: 0, income: 0, tons: 0, byCat: {} };
+      g.n++; g.dunam += p.dunam; g.cost += s.cost; g.income += s.income; g.tons += s.tons;
+      for (const i of ledger(p.n).costItems) g.byCat[i.cat] = (g.byCat[i.cat] || 0) + i.v;
     }
     return { byCrop, any };
   }
@@ -755,39 +805,27 @@
     parcelLayer.innerHTML = s;
   }
 
-  // ---- הוצאות מחשבוניות (expenses.json), משויכות לגושים ----
-  // כל הוצאה: {id, date, vendor, category, amount (₪ לפני מע"מ אם ידוע), gross?, note?, invoice?, items?, parcels:[n..] (פיצול לפי דונם) או alloc:[{n, amount}] (פיצול מפורש)}
-  let expenses = [];
-  const LS_EXP = 'gadash-expenses-cache-v1';
-  try { const c = JSON.parse(localStorage.getItem(LS_EXP)); if (Array.isArray(c)) expenses = c; } catch (e) { /* none */ }
-  fetch('expenses.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
-    if (d && Array.isArray(d.expenses)) {
-      expenses = d.expenses;
-      try { localStorage.setItem(LS_EXP, JSON.stringify(expenses)); } catch (e) { /* ignore */ }
-      if (sel) renderCallout();
-    }
-  }).catch(() => {});
-  // חלק הגוש בהוצאה
-  function expShare(x, n) {
-    if (Array.isArray(x.alloc)) { const a = x.alloc.find((y) => Number(y.n) === n); return a ? Number(a.amount) || 0 : 0; }
-    const ps = Array.isArray(x.parcels) ? x.parcels.map(Number) : [];
-    if (!ps.includes(n)) return 0;
-    const tot = ps.reduce((sum, k) => { const q = parcels.find((z) => z.n === k); return sum + (q ? q.dunam : 0); }, 0);
-    const me = parcels.find((z) => z.n === n);
-    return tot > 0 && me ? (Number(x.amount) || 0) * me.dunam / tot : 0;
-  }
   function expenseBlock(p) {
-    const mine = expenses.map((x) => ({ x, v: expShare(x, p.n) })).filter((r) => r.v > 0).sort((a, b) => (a.x.date < b.x.date ? 1 : -1));
-    if (!mine.length) return `<p class="exp-sum exp-empty">💰 הוצאות מחשבוניות: <span class="mp-muted">עדיין אין</span></p>`;
-    const total = mine.reduce((sum, r) => sum + r.v, 0);
+    const l = ledger(p.n);
+    if (!l.costItems.length && !l.incItems.length) return `<p class="exp-sum exp-empty">💰 רווחיות החלקה: <span class="mp-muted">עדיין אין הוצאות או הכנסות</span></p>`;
+    const d = p.dunam || 0, pd = (v) => (d ? ` <span class="mp-muted">· ${fmtIls(v / d)} לדונם</span>` : '');
     const byCat = {};
-    mine.forEach((r) => { const c = r.x.category || 'אחר'; byCat[c] = (byCat[c] || 0) + r.v; });
+    l.costItems.forEach((r) => { byCat[r.cat] = (byCat[r.cat] || 0) + r.v; });
     const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${esc(c)} ${fmtIls(v)}`).join(' · ');
-    const perD = p.dunam ? ` · ${fmtIls(total / p.dunam)} לדונם` : '';
-    return `<details class="acc exp"><summary>💰 סה"כ הושקע בחלקה: <b>${fmtIls(total)}</b>${perD}</summary>
-      <p class="exp-cats">${cats}</p>
-      <table class="exp-tbl"><tbody>${mine.map((r) => `<tr><td>${esc(String(r.x.date || '').split('-').reverse().join('.'))}</td><td>${esc(r.x.vendor || '')}${r.x.note ? `<span class="rname">${esc(r.x.note)}</span>` : ''}</td><td>${esc(r.x.category || '')}</td><td class="money">${fmtIls(r.v)}${(Array.isArray(r.x.parcels) ? r.x.parcels.length : Array.isArray(r.x.alloc) ? r.x.alloc.length : 1) > 1 ? ' <span class="mp-muted">(חלק מחשבונית)</span>' : ''}</td></tr>`).join('')}</tbody></table>
-      <p class="rm-note">הסכומים מחשבוניות שנקלטו בוואטסאפ, ללא מע"מ כשידוע. חשבונית על כמה גושים מחולקת לפי דונם אם לא צוין אחרת.</p></details>`;
+    const rowOf = (r, sign) => `<tr><td>${esc(String(r.date || '').split('-').reverse().join('.'))}</td><td>${esc(r.label)}${r.note ? `<span class="rname">${esc(r.note)}</span>` : ''}<span class="rname">${r.src === 'inv' ? 'חשבונית' : r.src === 'inc' ? 'תעודת מכירה/שקילה' : 'יומן'}</span></td><td class="money ${sign < 0 ? '' : 'pos'}">${sign < 0 ? '' : '+'}${fmtIls(r.v)}${r.part ? ' <span class="mp-muted">(חלק מחשבונית)</span>' : ''}</td></tr>`;
+    const rows = l.costItems.map((r) => ({ r, s: -1 })).concat(l.incItems.map((r) => ({ r, s: 1 }))).sort((a, b) => (a.r.date < b.r.date ? 1 : -1)).map((o) => rowOf(o.r, o.s)).join('');
+    const yieldLine = l.tons > 0 && d ? `<div class="pl-row"><span>תפוקה</span><b>${(l.tons).toLocaleString('he-IL', { maximumFractionDigits: 1 })} טון · ${(l.tons / d).toLocaleString('he-IL', { maximumFractionDigits: 2 })} טון לדונם</b></div>` : '';
+    const incLine = l.income > 0
+      ? `<div class="pl-row"><span>הכנסות</span><b class="pos">${fmtIls(l.income)}</b>${pd(l.income)}</div>`
+      : `<div class="pl-row"><span>הכנסות</span><b class="mp-muted">טרם נקלטו (תעודת שקילה / מכירה)</b></div>`;
+    const prof = l.income > 0 ? `<div class="pl-row pl-net"><span>רווח</span><b class="${l.profit < 0 ? 'neg' : 'pos'}">${fmtIls(l.profit)}</b>${pd(l.profit)}</div>` : '';
+    return `<details class="acc exp"><summary>💰 רווחיות: הוצאות <b>${fmtIls(l.cost)}</b>${l.income > 0 ? ` · רווח <b class="${l.profit < 0 ? 'neg' : 'pos'}">${fmtIls(l.profit)}</b>` : ''}</summary>
+      <div class="pl-row"><span>הוצאות</span><b>${fmtIls(l.cost)}</b>${pd(l.cost)}</div>
+      <div class="pl-sub">חשבוניות ${fmtIls(l.invCost)} · יומן ${fmtIls(l.logCost)}</div>
+      <p class="exp-cats">${cats || ''}</p>
+      ${incLine}${yieldLine}${prof}
+      <table class="exp-tbl"><tbody>${rows}</tbody></table>
+      <p class="rm-note">הוצאות = חשבוניות + עלויות מהיומן, בלי ספירה כפולה (רשומה שמקושרת לחשבונית נספרת פעם אחת). סכומים ללא מע"מ כשידוע. חשבונית על כמה גושים מחולקת לפי דונם אם לא צוין אחרת.</p></details>`;
   }
 
   // ---- popup על המפה (עובד גם במסך מלא) ----
@@ -1234,7 +1272,7 @@
           const gap = Math.round(profit / g.dunam) - pl.profitDunam;
           planCells = `<td class="money">${fmtIls(pl.profitDunam)}</td><td class="money ${gap < 0 ? 'neg' : 'pos'}">${gap > 0 ? '+' : ''}${fmtIls(gap)}</td>`;
         }
-        return `<tr><td>${esc(c)}</td><td class="area">${fmt(g.dunam)}</td><td class="money">${fmtIls(g.cost)}</td><td class="money">${fmtIls(g.income)}</td><td class="money ${profit < 0 ? 'neg' : 'pos'}">${fmtIls(profit)}<small>${fmtIls(Math.round(profit / g.dunam))} לדונם</small></td>${planCells}</tr>`;
+        return `<tr><td>${esc(c)}</td><td class="area">${fmt(g.dunam)}</td><td class="money">${fmtIls(g.cost)}<small>${fmtIls(g.cost / g.dunam)} לדונם</small></td><td class="money">${fmtIls(g.income)}${g.tons > 0 ? `<small>${(g.tons / g.dunam).toLocaleString('he-IL', { maximumFractionDigits: 2 })} ט'/דונם</small>` : ''}</td><td class="money ${profit < 0 ? 'neg' : 'pos'}">${fmtIls(profit)}<small>${fmtIls(Math.round(profit / g.dunam))} לדונם</small></td>${planCells}</tr>`;
       });
       const tp = tot.income - tot.cost;
       const totPlanCells = tot.planDunam
