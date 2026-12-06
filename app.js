@@ -16,6 +16,20 @@
     { key: 'pheno', label: 'שלב פנולוגי (מתעדכן שבועית)', type: 'text', placeholder: 'למשל: נביטה, שני עלים, שיבולת' },
   ];
 
+  // פלטה בטוחה לעיוורון צבעים (בסיס Okabe-Ito), מוסיפה ירוקים/סגול למטעים
+  const FAMILY = [
+    { key: 'חיטה', re: /חיטה/, color: '#E69F00' },
+    { key: 'תירס', re: /תירס/, color: '#0072B2' },
+    { key: 'בקיה', re: /בקיה/, color: '#009E73' },
+    { key: 'קצח', re: /קצח/, color: '#CC79A7' },
+    { key: 'שיבולת שועל', re: /שיבולת|שעורה/, color: '#56B4E9' },
+    { key: 'אבטיח / מללי', re: /אבטיח|מללי/, color: '#D55E00' },
+    { key: 'זית', re: /זית/, color: '#B8D437' },
+    { key: 'אבוקדו', re: /אבוקדו/, color: '#1B5E20' },
+    { key: 'כרם', re: /ענב|עינב|כרם/, color: '#7B1FA2' },
+  ];
+  const EXTRA = ['#E7298A', '#1F78B4', '#A6761D', '#FB9A99', '#33A02C', '#6A3D9A', '#B15928'];
+  const CEREAL_ONLY = ['טרם נבט', 'נביטה', 'ייצוב', 'אביב: התארכות גבעול', 'הצצת שיבולת', 'מילוי גרגר'];
   const PHENO_STAGES = ['טרם נבט', 'נביטה', 'ייצוב', 'עלים', 'התפתחות / עיצוב', 'אביב: התארכות גבעול', 'הצצת שיבולת', 'פריחה', 'מילוי גרגר', 'התבגרות', 'קציר'];
 
   // ---- grow log (יומן גידול): operations + money per parcel ----
@@ -136,6 +150,13 @@
   function logSums(n) { const l = ledger(n); return { cost: l.cost, income: l.income, profit: l.profit, tons: l.tons }; }
   const fmtIls = (v) => `${v < 0 ? '\u2212' : ''}${Math.abs(Math.round(v)).toLocaleString('he-IL')} \u20aa`;
   const todayStr = () => new Date().toLocaleDateString('en-CA');
+  // תאריכים ישראליים DD/MM/YYYY בכל מכשיר ודפדפן (לא תלוי בלוקאל)
+  const SVG_X = '<svg class="ic" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
+  const SVG_FS = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+  const SVG_SUB = '<svg class="ic sub-ic" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13 2v7a2 2 0 0 1-2 2H3M6 8l-3 3 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none" transform="translate(16 0) scale(-1 1)"/></svg>';
+  const p2 = (n) => String(n).padStart(2, '0');
+  const dateIL = (d, short) => (d instanceof Date && !isNaN(d) ? `${p2(d.getDate())}/${p2(d.getMonth() + 1)}${short ? '' : '/' + d.getFullYear()}` : '');
+  const isoIL = (iso) => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || ''); };
   function seasonAgg() {
     const byCrop = {};
     let any = false;
@@ -153,7 +174,7 @@
   // ---- ריסוס: PHI (ימי המתנה) ומניעת עמידות ----
   const isSpray = (op) => /ריסוס/.test(op || '');
   const isWaterOp = (op) => (op || '').trim() === 'השקיה';
-  const fmtDate = (d) => d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric' });
+  const fmtDate = (d) => dateIL(d);
   function activePhi(n) {
     const t = new Date(); t.setHours(0, 0, 0, 0);
     const out = [];
@@ -182,7 +203,7 @@
     if (!m) return '';
     const prev = prevMoa(n, date);
     if (prev && normMoa(prev.moa) === m)
-      return `⚠️ אותה קבוצת מנגנון (${prev.moa}) כמו הריסוס האחרון (${new Date(prev.date + 'T00:00:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}${prev.chem ? ', ' + prev.chem : ''}). כדאי להחליף קבוצה כדי למנוע עמידות.`;
+      return `⚠️ אותה קבוצת מנגנון (${prev.moa}) כמו הריסוס האחרון (${dateIL(new Date(prev.date + 'T00:00:00'), true)}${prev.chem ? ', ' + prev.chem : ''}). כדאי להחליף קבוצה כדי למנוע עמידות.`;
     return '';
   }
   let moaNotice = null; // {n, text}: אזהרה שמוצגת אחרי שמירה
@@ -225,13 +246,13 @@
       </div>
       ${entries.length ? `<div class="loglist">${entries.map((e) => `
         <div class="logrow">
-          <span class="ld">${new Date(e.date + 'T00:00:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}</span>
+          <span class="ld">${dateIL(new Date(e.date + 'T00:00:00'), true)}</span>
           <span class="lo">${esc(e.op)}</span>
           ${e.note ? `<span class="ln">${esc(e.note)}</span>` : ''}
           ${e.waterM3 ? `<span class="ls">💧 ${esc(e.waterM3)} מ"ק</span>` : ''}
           ${e.chem || e.moa || e.phi ? `<span class="ls">${[e.chem ? esc(e.chem) : '', e.moa ? esc(e.moa) : '', e.phi ? 'PHI ' + esc(e.phi) + ' ימים' : ''].filter(Boolean).join(' · ')}</span>` : ''}
           <span class="lm">${e.cost ? '\u2212' + fmtIls(e.cost) : ''}${e.cost && e.income ? ' · ' : ''}${e.income ? '+' + fmtIls(e.income) : ''}</span>
-          <button type="button" class="log-del" data-id="${e.id}" title="מחיקה">✕</button>
+          <button type="button" class="log-del" data-id="${e.id}" title="מחיקה" aria-label="מחיקה">${SVG_X}</button>
         </div>`).join('')}</div>` : '<p class="hint">אין עדיין רשומות. רושמים כל פעולה בשטח ברגע שהיא קורית.</p>'}
     </details>`;
   }
@@ -376,7 +397,7 @@
     const key = shahamKey(getCrop27(p));
     const pubs = key && shaham && shaham.crops && shaham.crops[key];
     if (!pubs || !pubs.length) return '';
-    const fmtD = (iso) => { try { return new Date(iso + 'T00:00:00').toLocaleDateString('he-IL'); } catch (e) { return iso; } };
+    const fmtD = (iso) => isoIL(iso);
     return `<details class="acc shaham"><summary>מדריך שה״מ · ${esc(key)}</summary>
       <ul class="shaham-list">${pubs.map((pub) => `<li><a href="${esc(pub.url)}" target="_blank" rel="noopener">${esc(pub.title)}</a> <span class="shdate">${esc(fmtD(pub.published))}</span></li>`).join('')}</ul>
       <p class="hint">${esc(shaham.source || 'פרסומי שה"מ')} · הקישורים ישירות לאתר gov.il · עודכן ${esc(fmtD(shaham.updated || ''))}</p>
@@ -463,7 +484,7 @@
   const ordersOf = () => log.orders || (log.orders = []);
   const ordParcels = (o) => o.parcels.map((n) => parcels.find((p) => p.n === n)).filter(Boolean);
   const ordArea = (o) => ordParcels(o).reduce((s, p) => s + p.dunam, 0);
-  const fmtD = (d) => (d ? String(d).split('-').reverse().join('.') : '');
+  const fmtD = (d) => (d ? isoIL(d) : '');
   function ordText(o) {
     const ps = o.parcels.map((n) => { const nm = getName(parcels.find((p) => p.n === n) || {}); return nm ? `${n} (${nm})` : n; }).join(', ');
     return [`הזמנת עבודה: ${o.type}`, `חלקות: ${ps} (${fmt(ordArea(o))} דונם)`, o.material ? `חומר: ${o.material}` : '', o.dose ? `מינון: ${o.dose}` : '', o.due ? `מועד רצוי: ${fmtD(o.due)}` : '', o.who ? `מבצע: ${o.who}` : '', o.note ? `הערה: ${o.note}` : ''].filter(Boolean).join('\n');
@@ -475,7 +496,7 @@
     const meta = [o.material ? `חומר: ${esc(o.material)}` : '', o.dose ? `מינון: ${esc(o.dose)}` : '', o.who ? `מבצע: ${esc(o.who)}` : '', o.note ? esc(o.note) : ''].filter(Boolean).join(' · ');
     if (o.status === 'done') return `<div class="ord done" data-id="${o.id}"><div>✅ ${head}</div><div class="ord-meta">בוצע ${fmtD(o.doneAt)}${o.cost ? ` · עלות ${fmtIls(o.cost)}` : ''}${meta ? ' · ' + meta : ''}</div><div class="ord-act"><button type="button" class="btn small" data-act="reopen">החזר לממתין</button></div></div>`;
     return `<div class="ord${late ? ' late' : ''}" data-id="${o.id}"><div>${late ? '⚠️' : '🛠'} ${head}</div><div class="ord-meta">${o.due ? `מועד: ${fmtD(o.due)}${late ? ' (עבר)' : ''}` : 'ללא מועד'}${meta ? ' · ' + meta : ''}</div>
-      <div class="ord-act"><button type="button" class="btn small primary" data-act="done">בוצע</button><button type="button" class="btn small" data-act="copy">העתק טקסט</button><button type="button" class="btn small" data-act="del">מחק</button></div>
+      <div class="ord-act"><button type="button" class="btn small primary" data-act="done">בוצע</button><button type="button" class="btn small wa" data-act="wa">שלח בוואטסאפ</button><button type="button" class="btn small" data-act="copy">העתק טקסט</button><button type="button" class="btn small" data-act="del">מחק</button></div>
       <div class="ord-done" hidden><input type="date" class="od-date" value="${todayStr()}"><input type="number" class="od-cost" placeholder="עלות כוללת ₪ (רשות)" min="0" inputmode="decimal">${isSpray(o.type) ? '<input type="number" class="od-phi" placeholder="ימי המתנה PHI (רשות)" min="0" inputmode="numeric">' : ''}<button type="button" class="btn small primary" data-act="confirm">שמור כבוצע</button></div></div>`;
   }
   function renderOrders() {
@@ -510,6 +531,18 @@
     o.status = 'pending'; delete o.doneAt; delete o.cost;
   }
   function afterOrderChange() { saveLog(); renderOrders(); renderSeason(); if (sel) renderCallout(); }
+  // בורר חלקות להזמנה: לחיצה על מספר מוסיפה/מסירה, לחיצה על גידול בוחרת את כל חלקותיו, וסך הדונם מחושב
+  let ordSel = [];
+  function setOrdSel(ns) { ordSel = [...new Set(ns)].sort((a, b) => a - b); const hid = document.getElementById('ordParcels'); if (hid) hid.value = ordSel.join(','); renderOrdPicker(); }
+  function renderOrdPicker() {
+    const grid = document.getElementById('ordGrid'); if (!grid) return;
+    const fam = new Map();
+    for (const p of parcels) { const f = cropFam(p); if (f) { const e = fam.get(f.key) || { color: f.color, ns: [] }; e.ns.push(p.n); fam.set(f.key, e); } }
+    document.getElementById('ordCrops').innerHTML = [...fam.entries()].map(([k, e]) => { const all = e.ns.every((n) => ordSel.includes(n)); return `<button type="button" class="hs-chip ord-crop" data-crop="${esc(k)}" data-off="${!all}"><i style="background:${e.color}"></i>${esc(k)} (${e.ns.length})</button>`; }).join('');
+    grid.innerHTML = parcels.map((p) => `<button type="button" class="ord-n${ordSel.includes(p.n) ? ' on' : ''}" data-n="${p.n}" title="${fmt(p.dunam)} דונם">${p.n}</button>`).join('');
+    const area = ordSel.reduce((t, n) => t + ((parcels.find((p) => p.n === n) || {}).dunam || 0), 0);
+    document.getElementById('ordSum').innerHTML = ordSel.length ? `נבחרו <b>${ordSel.length}</b> חלקות · <b>${fmt(area)}</b> דונם` : 'לא נבחרו חלקות. לחץ על מספרי חלקות או על גידול';
+  }
   (function initOrders() {
     const list = document.getElementById('ordList'); if (!list) return;
     list.addEventListener('click', (ev) => {
@@ -521,19 +554,28 @@
       if (act === 'confirm') { markDone(o, card.querySelector('.od-date').value || todayStr(), Number(card.querySelector('.od-cost').value) || 0, card.querySelector('.od-phi') ? Math.round(Number(card.querySelector('.od-phi').value)) || 0 : 0); afterOrderChange(); return; }
       if (act === 'reopen') { reopenOrder(o); afterOrderChange(); return; }
       if (act === 'del') { if (confirm('למחוק את ההזמנה?')) { if (o.status === 'done') reopenOrder(o); log.orders = ordersOf().filter((x) => x !== o); afterOrderChange(); } return; }
+      if (act === 'wa') { window.open('https://wa.me/?text=' + encodeURIComponent(ordText(o)), '_blank', 'noopener'); return; }
       if (act === 'copy') { const t = ordText(o); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = 'הועתק ✓'; }).catch(() => { prompt('העתק:', t); }); }
     });
+    document.getElementById('ordGrid').addEventListener('click', (ev) => { const b = ev.target.closest('.ord-n'); if (!b) return; const n = Number(b.dataset.n); setOrdSel(ordSel.includes(n) ? ordSel.filter((x) => x !== n) : ordSel.concat(n)); });
+    document.getElementById('ordCrops').addEventListener('click', (ev) => {
+      const b = ev.target.closest('.ord-crop'); if (!b) return;
+      const ns = parcels.filter((p) => { const f = cropFam(p); return f && f.key === b.dataset.crop; }).map((p) => p.n);
+      const all = ns.every((n) => ordSel.includes(n));
+      setOrdSel(all ? ordSel.filter((n) => !ns.includes(n)) : ordSel.concat(ns));
+    });
+    renderOrdPicker();
     document.getElementById('ordAdd').addEventListener('click', () => {
       const msg = document.getElementById('ordMsg');
       const type = document.getElementById('ordType').value.trim();
-      const ns = [...new Set(document.getElementById('ordParcels').value.split(/[^0-9]+/).filter(Boolean).map(Number))];
+      const ns = ordSel.slice();
       const bad = ns.filter((n) => !parcels.some((p) => p.n === n));
       if (!type) { msg.textContent = 'חסר סוג עבודה'; return; }
       if (!ns.length || bad.length) { msg.textContent = bad.length ? `חלקות לא קיימות: ${bad.join(', ')}` : 'חסרות חלקות'; return; }
       const v = (id) => document.getElementById(id).value.trim();
       ordersOf().push({ id: Date.now(), created: todayStr(), due: document.getElementById('ordDue').value || '', type, parcels: ns, material: v('ordMaterial'), dose: v('ordDose'), who: v('ordWho'), note: v('ordNote'), status: 'pending' });
-      ['ordType', 'ordParcels', 'ordMaterial', 'ordDose', 'ordWho', 'ordDue', 'ordNote'].forEach((id) => { document.getElementById(id).value = ''; });
-      msg.textContent = 'ההזמנה נוצרה ✓';
+      ['ordType', 'ordMaterial', 'ordDose', 'ordWho', 'ordDue', 'ordNote'].forEach((id) => { document.getElementById(id).value = ''; }); setOrdSel([]);
+      msg.textContent = 'ההזמנה נוצרה';
       afterOrderChange();
     });
   })();
@@ -657,9 +699,9 @@
     const t = wxToday();
     if (t) {
       const f = (weather.forecast || []).find((x) => x.date === isoLocal(1)) || null;
-      const heavyToday = (t.rain || 0) >= 10, heavyTmr = f && (f.rain || 0) >= 10;
+      const heavyToday = rainTodayForecast(t) >= 10, heavyTmr = f && (f.rain || 0) >= 10;
       if (heavyToday || heavyTmr) {
-        const mm = heavyToday ? t.rain : f.rain;
+        const mm = heavyToday ? rainTodayForecast(t) : f.rain;
         const vines = parcels.filter((p) => shahamKey(getCrop27(p)) === 'כרם').map((p) => p.n);
         wx.push({ text: `🌧️ ${heavyToday ? `צפויים היום (תחזית) ${n1(mm)} מ"מ` : `צפויים מחר ${n1(mm)} מ"מ`}. בדוק כניסת כלים לקרקע כבדה, ואל תשקה.`, ns: [] });
         if (vines.length) wx.push({ text: `🍇 גשם ולחות: סיכון לכימשון (Downy mildew) בכרם. שקול ניטור וטיפול מונע.`, ns: vines });
@@ -678,8 +720,8 @@
   }
   function rainMeasBlock() {
     const rows = logOf('rain').slice().sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 7);
-    const list = rows.length ? `<ul class="rm-list">${rows.map((e) => `<li>${esc(e.date.split('-').reverse().join('.'))} · <b>${n1(e.mm)}</b> מ"מ <button type="button" class="rm-del" data-id="${e.id}" aria-label="מחיקה">✕</button></li>`).join('')}</ul>` : '';
-    return `<details class="rm"${alertsEl.dataset.rmopen === '1' ? ' open' : ''}><summary>🌧️ גשם נמדד (תחנת שכן)</summary>
+    const list = rows.length ? `<ul class="rm-list">${rows.map((e) => `<li>${esc(isoIL(e.date))} · <b>${n1(e.mm)}</b> מ"מ <button type="button" class="rm-del" data-id="${e.id}" aria-label="מחיקה">${SVG_X}</button></li>`).join('')}</ul>` : '';
+    return `<details class="rm"${alertsEl.dataset.rmopen === '1' ? ' open' : ''}><summary>🌧️ גשם נמדד (תחנת שכן) · לחץ להזנה</summary>
       <div class="rm-form"><label>תאריך <input type="date" id="rmDate" value="${isoLocal(-1)}" max="${isoLocal(0)}"></label>
       <label>מ"מ <input type="number" id="rmMm" min="0" step="0.1" inputmode="decimal" placeholder="10.2"></label>
       <button type="button" class="btn small primary" id="rmAdd">שמור</button></div>
@@ -805,7 +847,7 @@
     const an = ndviAnomaly(p);
     let inner;
     if (d && d.ndvi != null) {
-      const dateStr = new Date(d.date + 'T00:00:00').toLocaleDateString('he-IL');
+      const dateStr = dateIL(new Date(d.date + 'T00:00:00'));
       inner = `<div class="ndvi-top"><span class="ndvi-val">${d.ndvi.toFixed(2)}</span>
         <div class="ndvi-meta">מדד צמחייה (NDVI)<small>תצלום Sentinel-2 מ־${dateStr} · מתעדכן פעם ביום</small></div>
         ${an ? '<span class="badge">⚠ נמוך מחלקות באותו גידול</span>' : ''}</div>${sparkline(p.n)}`;
@@ -827,19 +869,6 @@
   try { const m = localStorage.getItem(LS_CM); if (m === 'branch' || m === 'crop') colorMode = m; } catch (e) { /* default */ }
   let hiddenCrops = [];
   const NEUTRAL = '#9a9a9a';
-  // פלטה בטוחה לעיוורון צבעים (בסיס Okabe-Ito), מוסיפה ירוקים/סגול למטעים
-  const FAMILY = [
-    { key: 'חיטה', re: /חיטה/, color: '#E69F00' },
-    { key: 'תירס', re: /תירס/, color: '#0072B2' },
-    { key: 'בקיה', re: /בקיה/, color: '#009E73' },
-    { key: 'קצח', re: /קצח/, color: '#CC79A7' },
-    { key: 'שיבולת שועל', re: /שיבולת|שעורה/, color: '#56B4E9' },
-    { key: 'אבטיח / מללי', re: /אבטיח|מללי/, color: '#D55E00' },
-    { key: 'זית', re: /זית/, color: '#B8D437' },
-    { key: 'אבוקדו', re: /אבוקדו/, color: '#1B5E20' },
-    { key: 'כרם', re: /ענב|עינב|כרם/, color: '#7B1FA2' },
-  ];
-  const EXTRA = ['#E7298A', '#1F78B4', '#A6761D', '#FB9A99', '#33A02C', '#6A3D9A', '#B15928'];
   function cropFam(p) {
     const c = (getCrop27(p) || '').trim();
     if (!c) return null;
@@ -854,7 +883,7 @@
   function renderLegend() {
     const mode = `<div class="hs-mode"><span>צבע לפי:</span><button type="button" class="hs-mbtn" data-mode="crop" data-on="${colorMode === 'crop'}">גידול</button><button type="button" class="hs-mbtn" data-mode="branch" data-on="${colorMode === 'branch'}">ענף</button></div>`;
     if (colorMode === 'branch') {
-      legend.innerHTML = mode + branches.map((b) => {
+      legend.innerHTML = mode + (hidden.length ? '<button type="button" class="hs-chip hs-all" data-all="1">הצג הכל</button>' : '') + branches.map((b) => {
         const off = hidden.includes(b);
         return `<button type="button" class="hs-chip" data-branch="${esc(b)}" data-off="${off}"><i style="background:${COLORS[b]}"></i>${esc(BRANCH_LABEL[b])} (${parcels.filter((p) => getBranch(p) === b).length})</button>`;
       }).join('');
@@ -864,7 +893,7 @@
     for (const p of parcels) { const f = cropFam(p); const k = f ? f.key : '__none'; const e = m.get(k) || { color: f ? f.color : NEUTRAL, n: 0, d: 0 }; e.n++; e.d += p.dunam || 0; m.set(k, e); }
     const items = [...m.entries()].filter(([k]) => k !== '__none').sort((a, b) => b[1].d - a[1].d);
     if (m.has('__none')) items.push(['__none', m.get('__none')]);
-    legend.innerHTML = mode + items.map(([k, e]) => `<button type="button" class="hs-chip" data-crop="${esc(k)}" data-off="${hiddenCrops.includes(k)}"><i style="background:${e.color}"></i>${k === '__none' ? 'טרם שויך גידול' : esc(k)} (${e.n})</button>`).join('');
+    legend.innerHTML = mode + (hiddenCrops.length ? '<button type="button" class="hs-chip hs-all" data-all="1">הצג הכל</button>' : '') + items.map(([k, e]) => `<button type="button" class="hs-chip" data-crop="${esc(k)}" data-off="${hiddenCrops.includes(k)}"><i style="background:${e.color}"></i>${k === '__none' ? 'טרם שויך גידול' : esc(k)} (${e.n})</button>`).join('');
   }
 
   // שכבת אריחים קבועה: אלמנטי ה-<image> נשמרים בין רינדורים (אין יצירה מחדש/טעינה מחדש בגרירה, זום או איפוס).
@@ -960,7 +989,7 @@
     const byCat = {};
     l.costItems.forEach((r) => { byCat[r.cat] = (byCat[r.cat] || 0) + r.v; });
     const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${esc(c)} ${fmtIls(v)}`).join(' · ');
-    const rowOf = (r, sign) => `<tr><td>${esc(String(r.date || '').split('-').reverse().join('.'))}</td><td>${esc(r.label)}${r.note ? `<span class="rname">${esc(r.note)}</span>` : ''}<span class="rname">${r.src === 'inv' ? 'חשבונית' : r.src === 'inc' ? 'תעודת מכירה/שקילה' : 'יומן'}</span></td><td class="money ${sign < 0 ? '' : 'pos'}">${sign < 0 ? '' : '+'}${fmtIls(r.v)}${r.part ? ' <span class="mp-muted">(חלק מחשבונית)</span>' : ''}</td></tr>`;
+    const rowOf = (r, sign) => `<tr><td>${esc(isoIL(r.date))}</td><td>${esc(r.label)}${r.note ? `<span class="rname">${esc(r.note)}</span>` : ''}<span class="rname">${r.src === 'inv' ? 'חשבונית' : r.src === 'inc' ? 'תעודת מכירה/שקילה' : 'יומן'}</span></td><td class="money ${sign < 0 ? '' : 'pos'}">${sign < 0 ? '' : '+'}${fmtIls(r.v)}${r.part ? ' <span class="mp-muted">(חלק מחשבונית)</span>' : ''}</td></tr>`;
     const rows = l.costItems.map((r) => ({ r, s: -1 })).concat(l.incItems.map((r) => ({ r, s: 1 }))).sort((a, b) => (a.r.date < b.r.date ? 1 : -1)).map((o) => rowOf(o.r, o.s)).join('');
     const yieldLine = l.tons > 0 && d ? `<div class="pl-row"><span>תפוקה</span><b>${(l.tons).toLocaleString('he-IL', { maximumFractionDigits: 1 })} טון · ${(l.tons / d).toLocaleString('he-IL', { maximumFractionDigits: 2 })} טון לדונם</b></div>` : '';
     const incLine = l.income > 0
@@ -976,6 +1005,12 @@
       <p class="rm-note">הוצאות = חשבוניות + עלויות מהיומן, בלי ספירה כפולה (רשומה שמקושרת לחשבונית נספרת פעם אחת). סכומים ללא מע"מ כשידוע. חשבונית על כמה גושים מחולקת לפי דונם אם לא צוין אחרת.</p></details>`;
   }
 
+  document.addEventListener('input', (ev) => {
+    if (!ev.target || ev.target.id !== 'f-crop') return;
+    const p = parcels.find((x) => x.n === sel); const box = document.getElementById('f-rot'); if (!p || !box) return;
+    const c = ev.target.value.trim(); const vs = c ? rotationCheck(p, c) : [];
+    box.hidden = !vs.length; box.innerHTML = vs.length ? '⚠️ ' + vs.map((v) => esc(rotText(p, c, v))).join('<br>') : '';
+  });
   // ---- popup על המפה (עובד גם במסך מלא) ----
   const mapPop = document.createElement('div');
   mapPop.className = 'map-pop'; mapPop.hidden = true;
@@ -991,7 +1026,7 @@
       if (a && a.st) status = `${esc(a.st.stage)}${a.st.critical ? ' <span class="ag-flag">⚠ חלון קריטי</span>' : ''}`;
       else if (a) status = `<span class="mp-muted">${esc(a.note || 'אין שלב תואם כרגע')}</span>`;
     } catch (e) { /* ignore */ }
-    mapPop.innerHTML = `<div class="mp-head"><b>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''}</b><button type="button" class="mp-x" aria-label="סגור">✕</button></div>
+    mapPop.innerHTML = `<div class="mp-head"><b>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''}</b><button type="button" class="mp-x" aria-label="סגור">${SVG_X}</button></div>
       <div class="mp-kv"><span>גידול</span><b>${crop ? esc(crop) : '<i class="unc">טרם שויך</i>'}</b></div>
       <div class="mp-kv"><span>שטח</span><b>${fmt(p.dunam)} דונם</b></div>
       <div class="mp-kv"><span>ענף</span><b>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</b></div>
@@ -1037,8 +1072,9 @@
       for (const f of CUSTOM_FIELDS) {
         if (f.type !== 'date') continue;
         const v = ov[f.key];
-        if (v) dateItems.push([f.label, new Date(v + 'T00:00:00').toLocaleDateString('he-IL')]);
+        if (v) dateItems.push([f.label, dateIL(new Date(v + 'T00:00:00'))]);
       }
+      const perennial = PERENNIAL_BRANCHES.includes(br);
       const phenoLine = ov.pheno ? `<p class="id-pheno">שלב פנולוגי: <strong>${esc(ov.pheno)}</strong></p>` : '';
       // תג מקור הגידול + שיוך מהיר לתוכנית 2027 (נתוני המשרד בני 2-3 שנים, התוכנית עדכנית יותר)
       let cropfix = '';
@@ -1048,7 +1084,7 @@
           : ov.crop
             ? '<span class="cfsrc cf-manual">עודכן ידנית</span>'
             : '<span class="cfsrc cf-old">ממתין לשיוך · נתון המשרד = היסטוריית רוטציה</span>';
-        const chips = cropPool().map((c) => `<button type="button" class="cfchip${getCrop27(p) === c ? ' on' : ''}" data-crop="${esc(c)}">${esc(c)}</button>`).join('');
+        const chips = cropPool().map((c) => { const w = rotationCheck(p, c).length; return `<button type="button" class="cfchip${getCrop27(p) === c ? ' on' : ''}${w ? ' rotw' : ''}" data-crop="${esc(c)}"${w ? ' title="הפרת מחזור זרעים"' : ''}>${w ? '⚠️ ' : ''}${esc(c)}</button>`; }).join('');
         const addCtl = `<button type="button" class="cfchip cfadd" id="cfAddBtn">+ גידול אחר</button><span class="cfaddwrap" id="cfAddWrap" hidden><input type="text" id="cfAddName" placeholder="שם הגידול (למשל: בוטנים)" enterkeyhint="done"><button type="button" class="btn" id="cfAddGo">הוסף ושייך</button></span>`;
         cropfix = `<div class="cropfix">${srcTag}<div class="cfchips"><span>גידול 2027:</span>${chips}${addCtl}</div></div>`;
       }
@@ -1071,12 +1107,12 @@
         ${shahamBlock(p)}
         ${expenseBlock(p)}
         <details class="acc" id="phAcc"${ov.sowing || ov.pheno ? '' : ''}><summary>זריעה ושלב פנולוגי</summary>
-          <div class="phgrid"><label>תאריך זריעה <input type="date" id="ph-sow" value="${esc(ov.sowing || '')}"></label>
+          ${perennial ? '' : `<div class="phgrid"><label>תאריך זריעה <input type="date" id="ph-sow" value="${esc(ov.sowing || '')}"></label>
           <label>תאריך השקיית הנבטה <input type="date" id="ph-germ" value="${esc(ov.germination || '')}"></label>
           <label>תאריך הצצה <input type="date" id="ph-eme" value="${esc(ov.emergence || '')}"></label></div>
-          <p class="hint">זריעה ביבש: השעון מתחיל בהשקיית ההנבטה. זריעה ברטוב: תאריך ההנבטה זהה לזריעה.</p>
-          <div class="cfchips"><span>שלב:</span>${PHENO_STAGES.map((st) => `<button type="button" class="cfchip phchip${ov.pheno === st ? ' on' : ''}" data-st="${esc(st)}">${esc(st)}</button>`).join('')}</div>
-          <p class="hint">${ov.phenoAt ? 'שלב עודכן ' + new Date(ov.phenoAt).toLocaleDateString('he-IL') : 'עדכון שבועי; נשמר במכשיר'}</p>
+          <p class="hint">זריעה ביבש: השעון מתחיל בהשקיית ההנבטה. זריעה ברטוב: תאריך ההנבטה זהה לזריעה.</p>`}
+          <div class="cfchips"><span>שלב:</span>${PHENO_STAGES.filter((st) => !perennial || !CEREAL_ONLY.includes(st)).map((st) => `<button type="button" class="cfchip phchip${ov.pheno === st ? ' on' : ''}" data-st="${esc(st)}">${esc(st)}</button>`).join('')}</div>
+          <p class="hint">${ov.phenoAt ? 'שלב עודכן ' + dateIL(new Date(ov.phenoAt)) : 'עדכון שבועי; נשמר במכשיר'}</p>
         </details>
         ${renderLogSection(p)}
         <details class="acc"><summary>תאריכים והיסטוריית גידולים</summary>
@@ -1085,7 +1121,7 @@
         </details>
         <details class="acc"><summary>נתוני מקור (משרד החקלאות)</summary>
           <dl>${ministryItems.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-          <p class="hint">מקור שכבת המקור: משרד החקלאות, עדכון ${p.upd ? new Date(p.upd).toLocaleDateString('he-IL') : 'לא ידוע'}. נתונים שערכת נשמרים במכשיר הזה.</p>
+          <p class="hint">מקור שכבת המקור: משרד החקלאות, עדכון ${p.upd ? dateIL(new Date(p.upd)) : 'לא ידוע'}. נתונים שערכת נשמרים במכשיר הזה.</p>
         </details>`;
       document.getElementById('editBtn').addEventListener('click', () => { editing = true; renderCallout(); });
       callout.querySelectorAll('.cfchip[data-crop]').forEach((btn) => btn.addEventListener('click', () => {
@@ -1093,9 +1129,9 @@
         renderCallout(); renderRows(); renderSeason();
       }));
       const phSave = (k, v) => { const o = overrides[p.n] = overrides[p.n] || {}; if (v) o[k] = v; else delete o[k]; if (k === 'pheno') o.phenoAt = Date.now(); saveOverrides(); };
-      document.getElementById('ph-sow').addEventListener('change', (e) => { phSave('sowing', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
-      document.getElementById('ph-germ').addEventListener('change', (e) => { phSave('germination', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
-      document.getElementById('ph-eme').addEventListener('change', (e) => { phSave('emergence', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
+      if (document.getElementById('ph-sow')) document.getElementById('ph-sow').addEventListener('change', (e) => { phSave('sowing', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
+      if (document.getElementById('ph-germ')) document.getElementById('ph-germ').addEventListener('change', (e) => { phSave('germination', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
+      if (document.getElementById('ph-eme')) document.getElementById('ph-eme').addEventListener('change', (e) => { phSave('emergence', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
       callout.querySelectorAll('.phchip').forEach((b) => b.addEventListener('click', () => { phSave('pheno', overrides[p.n] && overrides[p.n].pheno === b.dataset.st ? '' : b.dataset.st); renderCallout(); document.getElementById('phAcc').open = true; }));
       const cfAddBtn = document.getElementById('cfAddBtn');
       if (cfAddBtn) {
@@ -1117,7 +1153,7 @@
         document.getElementById('cfAddName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doAddCrop(); } });
       }
       const ordFor = document.getElementById('ordForParcel');
-      if (ordFor) ordFor.addEventListener('click', () => { const a = document.getElementById('ordNewAcc'); a.open = true; document.getElementById('ordParcels').value = String(p.n); a.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => document.getElementById('ordType').focus(), 400); });
+      if (ordFor) ordFor.addEventListener('click', () => { const a = document.getElementById('ordNewAcc'); a.open = true; setOrdSel([p.n]); a.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => document.getElementById('ordType').focus(), 400); });
       const rotUndo = document.getElementById('rotUndo');
       if (rotUndo) rotUndo.addEventListener('click', () => {
         const o = overrides[p.n] = overrides[p.n] || {};
@@ -1180,7 +1216,7 @@
         <tr data-i="${i}">
           <td><input type="number" class="h-year" value="${h.year}" min="1990" max="2100"></td>
           <td><input type="text" class="h-crop" value="${esc(h.crop)}"></td>
-          <td><button type="button" class="btn small danger h-del" data-i="${i}" title="מחיקה">✕</button></td>
+          <td><button type="button" class="btn small danger h-del" data-i="${i}" title="מחיקה" aria-label="מחיקה">${SVG_X}</button></td>
         </tr>`).join('');
       callout.innerHTML = `
         <div class="id-head"><h2>עריכת חלקה ${p.n}</h2></div>
@@ -1188,6 +1224,7 @@
           <input type="text" id="f-name" value="${esc(nm)}" placeholder="למשל: החלקה מעל הבריכה"></label>
         <label class="fld">גידול נוכחי
           <input type="text" id="f-crop" list="planlist" value="${esc(crop)}"><datalist id="planlist">${cropPool().map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+        <div class="rotwarn" id="f-rot" hidden></div>
         <label class="fld">ענף
           <select id="f-branch">${BRANCHES.map((b) => `<option value="${esc(b)}" ${b === br ? 'selected' : ''}>${esc(BRANCH_LABEL[b])}</option>`).join('')}</select></label>
         ${CUSTOM_FIELDS.map((f) => `<label class="fld">${esc(f.label)}
@@ -1204,7 +1241,7 @@
         const tr = document.createElement('tr');
         tr.innerHTML = `<td><input type="number" class="h-year" value="${new Date().getFullYear()}" min="1990" max="2100"></td>
           <td><input type="text" class="h-crop" placeholder="גידול"></td>
-          <td><button type="button" class="btn small danger h-del" title="מחיקה">✕</button></td>`;
+          <td><button type="button" class="btn small danger h-del" title="מחיקה" aria-label="מחיקה">${SVG_X}</button></td>`;
         body.appendChild(tr);
       });
       body.addEventListener('click', (e) => { const b = e.target.closest('.h-del'); if (b) b.closest('tr').remove(); });
@@ -1258,7 +1295,7 @@
   // ---- fullscreen ----
   const fsBtn = document.getElementById('fsbtn');
   function isFs() { return document.fullscreenElement === mapWrap || mapWrap.classList.contains('fs-fallback'); }
-  function setFsBtn() { fsBtn.textContent = isFs() ? '✕ צא ממסך מלא' : '⛶ מסך מלא'; }
+  function setFsBtn() { fsBtn.innerHTML = isFs() ? SVG_X + ' צא ממסך מלא' : SVG_FS + ' מסך מלא'; }
   fsBtn.addEventListener('click', () => {
     if (isFs()) {
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1374,12 +1411,17 @@
     if (mb) { colorMode = mb.dataset.mode; try { localStorage.setItem(LS_CM, colorMode); } catch (err) { /* ignore */ } renderLegend(); renderMap(); return; }
     const chip = e.target.closest('.hs-chip');
     if (!chip) return;
-    if (chip.dataset.crop != null) {
+    // לחיצה על פריט במקרא מבודדת אותו (מציגה רק אותו); לחיצה שוב או "הצג הכל" מחזירה הכל
+    if (chip.dataset.all) { hiddenCrops = []; hidden = []; }
+    else if (chip.dataset.crop != null) {
       const k = chip.dataset.crop;
-      hiddenCrops = hiddenCrops.includes(k) ? hiddenCrops.filter((x) => x !== k) : hiddenCrops.concat(k);
+      const keys = [...legend.querySelectorAll('.hs-chip[data-crop]')].map((c) => c.dataset.crop);
+      const isolated = hiddenCrops.length === keys.length - 1 && !hiddenCrops.includes(k);
+      hiddenCrops = isolated ? [] : keys.filter((x) => x !== k);
     } else {
       const b = chip.dataset.branch;
-      hidden = hidden.includes(b) ? hidden.filter((x) => x !== b) : hidden.concat(b);
+      const isolated = hidden.length === branches.length - 1 && !hidden.includes(b);
+      hidden = isolated ? [] : branches.filter((x) => x !== b);
     }
     renderLegend(); renderMap();
   });
@@ -1447,9 +1489,9 @@
         const pl = planFor(name);
         const a = assigned[pl.crop] || 0;
         const left = pl.dunam - a;
-        return `<tr${pl.sub ? ' class="sub"' : ''}><td>${pl.sub ? '↳ ' : ''}${esc(name)}</td><td class="area">${fmt(pl.dunam)}</td><td class="area">${a ? fmt(a) : '—'}</td><td class="area ${a && Math.abs(left) > pl.dunam * 0.15 ? 'neg' : ''}">${fmt(left)}</td></tr>`;
+        return `<tr${pl.sub ? ' class="sub"' : ''}><td>${pl.sub ? SVG_SUB + ' ' : ''}${esc(name)}</td><td class="area">${fmt(pl.dunam)}</td><td class="area">${a ? fmt(a) : '—'}</td><td class="area ${a && Math.abs(left) > pl.dunam * 0.15 ? 'neg' : ''}">${fmt(left)}</td></tr>`;
       });
-      const pr = PLAN27.crops.map((r) => `<tr${r.sub ? ' class="sub"' : ''}><td>${r.sub ? '↳ ' : ''}${esc(r.crop)}</td><td class="area">${fmt(r.dunam)}</td><td class="num">${r.yieldT ?? '—'}</td><td class="money">${r.price != null ? fmtIls(r.price) : '—'}</td><td class="money ${r.profitDunam < 0 ? 'neg' : 'pos'}">${fmtIls(r.profitDunam)}</td></tr>`);
+      const pr = PLAN27.crops.map((r) => `<tr${r.sub ? ' class="sub"' : ''}><td>${r.sub ? SVG_SUB + ' ' : ''}${esc(r.crop)}</td><td class="area">${fmt(r.dunam)}</td><td class="num">${r.yieldT ?? '—'}</td><td class="money">${r.price != null ? fmtIls(r.price) : '—'}</td><td class="money ${r.profitDunam < 0 ? 'neg' : 'pos'}">${fmtIls(r.profitDunam)}</td></tr>`);
       planEl.innerHTML = `<h3 class="sub-h">שיוך חלקות לתוכנית (דונם)</h3>
       <table class="rows season plan"><tbody>
         <tr class="hdr"><td>גידול</td><td>תוכנית</td><td>משויך כרגע</td><td>נותר לשייך</td></tr>${recRows.join('')}
@@ -1459,7 +1501,7 @@
       <table class="rows season plan"><tbody>
         <tr class="hdr"><td>גידול</td><td>דונם</td><td>תפוקה טון/דונם</td><td>מחיר ₪/טון</td><td>רווח צפוי ₪/דונם</td></tr>${pr.join('')}
       </tbody></table>
-      <p class="caption">המספרים בתוכנית עוד לא סופיים לפי נמרוד; כשהם נסגרים נעדכן. שים לב: חיטה לגרעינים מופיעה בהפסד (−288 ₪ לדונם) ואילו תחמיץ ברווח (369 ₪).</p>`;
+      <p class="caption">המספרים בתוכנית עדיין לא סופיים. שים לב: חיטה לגרעינים מופיעה בהפסד (−288 ₪ לדונם) ואילו תחמיץ ברווח (369 ₪).${(() => { const w = PLAN27.crops.find((r) => r.crop === 'חיטה'), sub = PLAN27.crops.filter((r) => r.sub && /חיטה/.test(r.crop)).reduce((t, r) => t + r.dunam, 0); return w && w.dunam !== sub ? ` סך החיטה בתוכנית ${fmt(w.dunam)} דונם, מתוכם ${fmt(sub)} מפורטים לפי סוג ו-${fmt(w.dunam - sub)} דונם ללא פירוט.` : ''; })()}</p>`;
     }
   }
   function csvCell(v) { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
@@ -1494,7 +1536,7 @@
 
   function renderFact() {
     let t = `${parcels.length} חלקות, כ-${Math.round(total).toLocaleString('he-IL')} דונם`;
-    if (ndviData && ndviData.updated) t += ` · NDVI מ־${new Date(ndviData.updated).toLocaleDateString('he-IL')}`;
+    if (ndviData && ndviData.updated) t += ` · NDVI מ־${dateIL(new Date(ndviData.updated))}`;
     document.getElementById('fact').textContent = t;
   }
   // שיוך גידולים 2027 בבת אחת: "12 תירס" / "12: בקיה" בשורה
@@ -1612,11 +1654,10 @@
         document.getElementById('ssOut').onclick = () => { Sync.signOut(); sheet.hidden = true; };
       } else {
         sheet.innerHTML = `<div class="ss-box"><h3>כניסה לסנכרון ענן</h3>
-          <p class="hint">הנתונים נשמרים במכשיר גם בלי רשת, ועולים לענן כשיש חיבור. מזינים אימייל ומקבלים קישור כניסה במייל.</p>
+          <p class="hint">הנתונים נשמרים במכשיר גם בלי רשת, ועולים לענן כשיש חיבור. מזינים אימייל ומקבלים במייל קישור כניסה חד-פעמי. פותחים אותו באותו מכשיר ודפדפן.</p>
           <input type="email" id="ssEmail" dir="ltr" placeholder="אימייל" autocomplete="email">
-          <div class="ss-row"><button type="button" class="btn primary" id="ssSend">שלח לי קוד</button></div>
-          <input type="text" id="ssCode" dir="ltr" inputmode="numeric" placeholder="הקוד מהמייל" autocomplete="one-time-code" hidden>
-          <div class="ss-row"><button type="button" class="btn primary" id="ssVerify" hidden>אמת וחבר</button><button type="button" class="btn" id="ssClose">סגור</button></div>
+          <div class="ss-row"><button type="button" class="btn primary" id="ssSend">שלח לי קישור כניסה</button></div>
+          <div class="ss-row"><button type="button" class="btn" id="ssClose">סגור</button></div>
           <p class="hint" id="ssMsg"></p></div>`;
         const msg = document.getElementById('ssMsg');
         document.getElementById('ssSend').onclick = async () => {
@@ -1625,11 +1666,6 @@
           msg.textContent = 'שולח…';
           try { await Sync.sendCode(em); msg.textContent = 'נשלח קישור כניסה למייל. פתח אותו באותו מכשיר (עד דקה להגעה). הקישור חד-פעמי.'; }
           catch (e) { msg.textContent = 'השליחה נכשלה (' + (e.status || 'רשת') + '). נסה שוב בעוד דקה.'; }
-        };
-        document.getElementById('ssVerify').onclick = async () => {
-          const em = document.getElementById('ssEmail').value.trim(), code = document.getElementById('ssCode').value;
-          msg.textContent = 'מאמת…';
-          try { await Sync.verifyCode(em, code); sheet.hidden = true; } catch (e) { msg.textContent = 'הקוד שגוי או פג תוקף.'; }
         };
       }
       const c = document.getElementById('ssClose'); if (c) c.onclick = () => { sheet.hidden = true; };

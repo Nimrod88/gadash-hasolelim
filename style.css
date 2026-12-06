@@ -295,3 +295,19 @@ header { position: relative; }
 .ord-done input { font: inherit; padding: 6px; border: 1px solid #d8d2c4; border-radius: 8px; max-width: 48%; }
 .ord-card { background: #f6f3ec; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 13.5px; }
 .ord-card ul { margin: 4px 0; padding-inline-start: 18px; }
+.ic { vertical-align: -2px; flex: none; width: 15px; height: 15px; max-width: 15px; }
+#fsbtn .ic, .mp-x .ic, .log-del .ic, .h-del .ic { pointer-events: none; }
+.sub-ic { margin-inline-end: 2px; opacity: .6; }
+tr.sub td:first-child { padding-inline-start: 18px; }
+.rm > summary, details.rm > summary { cursor: pointer; font-weight: 600; }
+details.rm > summary::before { content: '◂ '; font-size: 12px; }
+details.rm[open] > summary::before { content: '▾ '; }
+.ord-pick { border: 1px solid #d8d2c4; border-radius: 8px; padding: 8px; background: #fff; }
+.ord-sum { font-size: 13.5px; margin-bottom: 6px; }
+.ord-crops { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.ord-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; max-height: 150px; overflow-y: auto; }
+.ord-n { font: inherit; font-size: 13px; padding: 6px 0; border: 1px solid #d8d2c4; border-radius: 6px; background: #faf8f3; cursor: pointer; }
+.ord-n.on { background: #2f6b3a; color: #fff; border-color: #2f6b3a; }
+.ord-crop[data-off="false"] { background: #e6f1e4; border-color: #2f6b3a; color: #1c1a17; }
+.btn.wa { background: #25d366; color: #fff; border-color: #25d366; }
+.cfchip.rotw { border-color: #e0a15a; background: #fff4d6; }
