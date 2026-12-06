@@ -71,25 +71,38 @@
   // הוצאה: {id, date, vendor, category, amount (₪ לפני מע"מ), parcels:[n..] (פיצול לפי דונם) או alloc:[{n, amount}], covers?:["חלקה:מזהה-יומן"]}
   // הכנסה (תעודת שקילה / מכירה): {id, date, buyer, crop, tons, amount, parcels:[n..] או alloc:[{n, amount, tons}], ticket?, note?}
   // מניעת כפל: רשומת יומן עם שדה inv = מזהה חשבונית קיימת, או הוצאה עם covers, לא נספרת פעמיים (נספרת החשבונית).
+  // הקבצים בריפו ציבוריים: רק נתוני דמה. נתוני אמת מגיעים מהענן המוגן (טבלת records, מפתחות exp:/inc:) רק אחרי התחברות.
   let expenses = [];
   let incomes = [];
+  let fileExp = [], fileInc = [];
   const LS_EXP = 'gadash-expenses-cache-v1';
   const LS_INC = 'gadash-incomes-cache-v1';
-  try { const c = JSON.parse(localStorage.getItem(LS_EXP)); if (Array.isArray(c)) expenses = c; } catch (e) { /* none */ }
-  try { const c = JSON.parse(localStorage.getItem(LS_INC)); if (Array.isArray(c)) incomes = c; } catch (e) { /* none */ }
+  const LS_FIN = 'gadash-fin-cloud-v1';
+  let cloudFin = { exp: {}, inc: {} };
+  try { const c = JSON.parse(localStorage.getItem(LS_EXP)); if (Array.isArray(c)) fileExp = c; } catch (e) { /* none */ }
+  try { const c = JSON.parse(localStorage.getItem(LS_INC)); if (Array.isArray(c)) fileInc = c; } catch (e) { /* none */ }
+  try { const c = JSON.parse(localStorage.getItem(LS_FIN)); if (c && c.exp && c.inc) cloudFin = c; } catch (e) { /* none */ }
+  function mergeFin() {
+    const ce = Object.values(cloudFin.exp), ci = Object.values(cloudFin.inc);
+    const ei = new Set(ce.map((x) => x.id)), ii = new Set(ci.map((x) => x.id));
+    expenses = fileExp.filter((x) => !ei.has(x.id)).concat(ce);
+    incomes = fileInc.filter((x) => !ii.has(x.id)).concat(ci);
+  }
+  function saveFin() { try { localStorage.setItem(LS_FIN, JSON.stringify(cloudFin)); } catch (e) { /* full */ } }
+  mergeFin();
   function refreshAfterData() { try { if (sel) renderCallout(); renderSeason(); } catch (e) { /* not ready */ } }
   fetch('expenses.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (d && Array.isArray(d.expenses)) {
-      expenses = d.expenses;
-      try { localStorage.setItem(LS_EXP, JSON.stringify(expenses)); } catch (e) { /* ignore */ }
-      refreshAfterData();
+      fileExp = d.expenses;
+      try { localStorage.setItem(LS_EXP, JSON.stringify(fileExp)); } catch (e) { /* ignore */ }
+      mergeFin(); refreshAfterData();
     }
   }).catch(() => {});
   fetch('incomes.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (d && Array.isArray(d.incomes)) {
-      incomes = d.incomes;
-      try { localStorage.setItem(LS_INC, JSON.stringify(incomes)); } catch (e) { /* ignore */ }
-      refreshAfterData();
+      fileInc = d.incomes;
+      try { localStorage.setItem(LS_INC, JSON.stringify(fileInc)); } catch (e) { /* ignore */ }
+      mergeFin(); refreshAfterData();
     }
   }).catch(() => {});
   // חלק הגוש ברשומה (amount או tons), מפוצל לפי דונם אם לא צוין אחרת
@@ -1543,15 +1556,20 @@
   const Sync = window.GadashSync;
   if (Sync && Sync.enabled) {
     Sync.init({
-      getState: () => ({ ov: overrides, log, crops: customCrops }),
+      getState: () => ({ ov: overrides, log, crops: customCrops, exp: cloudFin.exp, inc: cloudFin.inc }),
       applyRemote: (changes) => {
         const touched = new Set();
+        let finChanged = false;
         for (const ch of changes) {
           if (ch.k === 'crops') {
             customCrops.splice(0, customCrops.length, ...(ch.del || !Array.isArray(ch.v) ? [] : ch.v.filter((x) => typeof x === 'string' && x.trim())));
           } else if (ch.k.startsWith('ov:')) {
             const n = ch.k.slice(3); touched.add(Number(n));
             if (ch.del || !ch.v) delete overrides[n]; else overrides[n] = ch.v;
+          } else if (ch.k.startsWith('exp:') || ch.k.startsWith('inc:')) {
+            const kind = ch.k.slice(0, 3), id = ch.k.slice(4);
+            if (ch.del || !ch.v) delete cloudFin[kind][id]; else cloudFin[kind][id] = ch.v;
+            finChanged = true;
           } else if (ch.k.startsWith('lg:')) {
             const [, n, id] = ch.k.split(':'); touched.add(Number(n));
             const arr = (log[n] || []).filter((e) => String(e.id) !== id);
@@ -1560,6 +1578,7 @@
           }
         }
         try { localStorage.setItem(LS_KEY, JSON.stringify(overrides)); localStorage.setItem(LS_LOG, JSON.stringify(log)); localStorage.setItem(LS_CROPS, JSON.stringify(customCrops)); } catch (e) { /* full */ }
+        if (finChanged) { saveFin(); mergeFin(); }
         renderLegend(); renderMap(); renderRows(); renderSeason(); renderAlerts();
         const busyEditing = editing || (callout.contains(document.activeElement) && document.activeElement !== callout);
         if (sel && touched.has(sel) && !busyEditing) renderCallout();

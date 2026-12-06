@@ -34,6 +34,8 @@
     const st = hooks.getState(), out = {};
     for (const n of Object.keys(st.ov || {})) { const v = st.ov[n]; if (v && Object.keys(v).length) out['ov:' + n] = v; }
     for (const n of Object.keys(st.log || {})) for (const e of st.log[n] || []) if (e && e.id != null) out['lg:' + n + ':' + e.id] = e;
+    for (const id of Object.keys(st.exp || {})) out['exp:' + id] = st.exp[id];
+    for (const id of Object.keys(st.inc || {})) out['inc:' + id] = st.inc[id];
     out.crops = Array.isArray(st.crops) ? st.crops : [];
     return out;
   }
