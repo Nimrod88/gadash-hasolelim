@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="גד״ש נטופה">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <main class="card">
@@ -27,9 +27,16 @@
     <p class="intro">מפה אינטראקטיבית של הגבולות המדויקים של כל חלקה, כפי שהם בשכבת החלקות החקלאיות של משרד החקלאות, על רקע תצלום לוויין. לחיצה על חלקה מציגה את הפרטים שלה מתחת למפה.</p>
   </header>
 
-  <section class="alerts" id="alerts" hidden></section>
+  <nav class="tabs" id="tabs" aria-label="ניווט">
+    <button type="button" data-tab="home" aria-current="true">חלקות</button>
+    <button type="button" data-tab="fin">כספים</button>
+    <button type="button" data-tab="ord">הזמנות</button>
+    <button type="button" data-tab="data">נתונים</button>
+  </nav>
 
-  <section>
+  <section class="alerts" id="alerts" data-tab="home" hidden></section>
+
+  <section data-tab="home">
     <h2 class="group">המפה</h2>
     <div class="hs-legend" id="legend"></div>
     <div class="hs-map" id="mapwrap">
@@ -47,14 +54,14 @@
     <div class="callout" id="callout" hidden></div>
   </section>
 
-  <section>
+  <section data-tab="home">
     <h2 class="group">כל החלקות, מהגדולה לקטנה</h2>
     <table class="rows">
       <tbody id="rows"></tbody>
     </table>
   </section>
 
-  <section id="seasonSec" hidden>
+  <section id="seasonSec" data-tab="fin" hidden>
     <h2 class="group">סיכום עונה - תוכנית 2027 מול ביצוע</h2>
     <table class="rows season">
       <tbody id="seasonRows"></tbody>
@@ -66,7 +73,41 @@
     </details>
   </section>
 
-  <section id="ordersSec">
+  <section id="finSec" data-tab="fin">
+    <h2 class="group">חשבוניות ותעודות שקילה</h2>
+    <div class="seg" id="finSeg">
+      <button type="button" data-k="exp" aria-pressed="true">חשבוניות (הוצאות)</button>
+      <button type="button" data-k="inc" aria-pressed="false">תעודות שקילה (הכנסות)</button>
+    </div>
+    <p class="hint" id="finAuth"></p>
+    <details class="acc" id="finNewAcc">
+      <summary id="finNewSum">+ חשבונית חדשה</summary>
+      <div class="ord-form" id="finForm">
+        <label class="ord-lbl">תאריך <input type="date" id="fDate"></label>
+        <input type="text" id="fParty" placeholder="ספק">
+        <input list="fCats" type="text" id="fCat" placeholder="קטגוריה (זרעים, דשן...)">
+        <datalist id="fCats"><option value="זרעים"><option value="דשן"><option value="חומרי הדברה"><option value="דלק"><option value="מים"><option value="קבלן / שכר"><option value="ציוד ותיקונים"><option value="אחר"></datalist>
+        <input list="fCrops" type="text" id="fCrop" placeholder="גידול (חיטה, תירס...)" hidden>
+        <datalist id="fCrops"></datalist>
+        <input type="number" inputmode="decimal" step="any" id="fTons" placeholder="טונאז׳ (טון)" hidden>
+        <input type="number" inputmode="decimal" step="any" id="fAmount" placeholder="סכום ₪ לפני מע״מ">
+        <input type="text" id="fRef" placeholder="מספר חשבונית">
+        <div class="ord-pick">
+          <div class="ord-sum" id="fSum"></div>
+          <div class="ord-crops" id="fCrops2"></div>
+          <div class="ord-grid" id="fGrid"></div>
+        </div>
+        <input type="text" id="fNote" placeholder="הערה (רשות)">
+        <button type="button" class="btn primary" id="fAdd">שמור חשבונית</button>
+        <p class="hint" id="fMsg"></p>
+      </div>
+    </details>
+    <div id="finTotals" class="fin-tot"></div>
+    <div id="finList"></div>
+    <p class="caption">הסכום מתחלק בין החלקות שנבחרו לפי דונם, ונכנס לרווח והפסד של כל חלקה וגידול. הנתונים נשמרים בענן המוגן ונראים רק אחרי כניסה. בלי כניסה הם נשמרים במכשיר הזה בלבד.</p>
+  </section>
+
+  <section id="ordersSec" data-tab="ord">
     <h2 class="group">הזמנות עבודה</h2>
     <details class="acc" id="ordNewAcc">
       <summary>+ הזמנה חדשה: ריסוס, דישון, חריש ועוד</summary>
@@ -92,7 +133,7 @@
     <p class="caption">ההזמנות נשמרות באפליקציה בלבד ולא נשלחות לאף אחד. כשמסמנים "בוצע" אפשר להזין עלות, והעבודה נרשמת ביומן של כל חלקה (כולל עלות, שנכנסת לרווחיות).</p>
   </section>
 
-  <section class="data-tools">
+  <section class="data-tools" data-tab="data">
     <h2 class="group">הנתונים שלי</h2>
     <p class="caption">עריכות (שמות חלקות, גידולים, תאריכים) ויומן הגידול נשמרים על המכשיר הזה בלבד. כדאי לייצא מדי פעם כגיבוי, ואפשר לייבא במכשיר אחר.</p>
     <details class="acc" id="bulkAcc">
@@ -110,11 +151,11 @@
 
   <footer class="closing">מקור הגבולות והנתונים: שכבת החלקות החקלאיות של משרד החקלאות וביטחון המזון, ישוב "הסוללים", נשלף ב-27.11.2026. רקע לווייני: Esri World Imagery. הנתונים מעורבים ומתעדכנים לכל חלקה בנפרד, ואינם ראיה לזכויות בקרקע.</footer>
 </main>
-<script src="parcels.js?v=17"></script>
+<script src="parcels.js?v=18"></script>
 <div class="sync-sheet" id="syncSheet" hidden></div>
-<script src="sync-config.js?v=17"></script>
-<script src="sync.js?v=17"></script>
-<script src="app.js?v=17"></script>
+<script src="sync-config.js?v=18"></script>
+<script src="sync.js?v=18"></script>
+<script src="app.js?v=18"></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });</script>
 </body>
 </html>

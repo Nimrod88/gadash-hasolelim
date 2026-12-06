@@ -546,7 +546,7 @@
   (function initOrders() {
     const list = document.getElementById('ordList'); if (!list) return;
     list.addEventListener('click', (ev) => {
-      const al = ev.target.closest('.al-p'); if (al) { sel = Number(al.dataset.n); editing = false; renderMap(); renderCallout(); callout.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      const al = ev.target.closest('.al-p'); if (al) { showTab('home', false); sel = Number(al.dataset.n); editing = false; renderMap(); renderCallout(); callout.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       const b = ev.target.closest('button[data-act]'); if (!b) return;
       const card = b.closest('.ord'); const o = ordersOf().find((x) => String(x.id) === card.dataset.id); if (!o) return;
       const act = b.dataset.act;
@@ -1586,11 +1586,108 @@
   renderOrders();
   renderLegend(); renderMap(); renderRows(); renderAlerts();
 
+  // ---- טאבים ----
+  let curTab = 'home';
+  function showTab(t, scroll) {
+    curTab = t;
+    document.querySelectorAll('[data-tab]').forEach((el) => { if (el.tagName !== 'BUTTON') el.classList.toggle('tab-off', el.dataset.tab !== t); });
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === t)));
+    try { sessionStorage.setItem('gadash-tab', t); } catch (e) { /* ignore */ }
+    if (t === 'fin') { try { renderSeason(); renderFin(); } catch (e) { /* ignore */ } }
+    if (scroll !== false) window.scrollTo({ top: 0 });
+  }
+  document.getElementById('tabs').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
+
+  // ---- מסך חשבוניות ותעודות שקילה ----
+  let finKind = 'exp';
+  const fSel = { exp: [], inc: [] };
+  const money = (v) => '₪' + Math.round(v).toLocaleString('he-IL');
+  const $ = (id) => document.getElementById(id);
+  function renderFinPicker() {
+    const ns = fSel[finKind];
+    const fam = new Map();
+    for (const p of parcels) { const f = cropFam(p); if (f) { const e = fam.get(f.key) || { color: f.color, ns: [] }; e.ns.push(p.n); fam.set(f.key, e); } }
+    $('fCrops2').innerHTML = [...fam.entries()].map(([k, e]) => `<button type="button" class="hs-chip ord-crop" data-crop="${esc(k)}" data-off="${!e.ns.every((n) => ns.includes(n))}"><i style="background:${e.color}"></i>${esc(k)} (${e.ns.length})</button>`).join('');
+    $('fGrid').innerHTML = parcels.map((p) => `<button type="button" class="ord-n${ns.includes(p.n) ? ' on' : ''}" data-n="${p.n}" title="${fmt(p.dunam)} דונם">${p.n}</button>`).join('');
+    const area = ns.reduce((t, n) => t + ((parcels.find((p) => p.n === n) || {}).dunam || 0), 0);
+    $('fSum').innerHTML = ns.length ? `נבחרו <b>${ns.length}</b> חלקות · <b>${fmt(area)}</b> דונם` : 'לא נבחרו חלקות. לחץ על מספרי חלקות או על גידול';
+  }
+  function setFinKind(k) {
+    finKind = k;
+    document.querySelectorAll('#finSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
+    const inc = k === 'inc';
+    $('finNewSum').textContent = inc ? '+ תעודת שקילה חדשה' : '+ חשבונית חדשה';
+    $('fParty').placeholder = inc ? 'קונה / מפעל' : 'ספק';
+    $('fCat').hidden = inc; $('fCrop').hidden = !inc; $('fTons').hidden = !inc;
+    $('fRef').placeholder = inc ? 'מספר תעודת שקילה' : 'מספר חשבונית';
+    $('fAdd').textContent = inc ? 'שמור תעודה' : 'שמור חשבונית';
+    $('fMsg').textContent = '';
+    renderFinPicker(); renderFin();
+  }
+  function renderFin() {
+    if (!$('finList')) return;
+    const inc = finKind === 'inc';
+    const list = (inc ? incomes : expenses).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const cloud = inc ? cloudFin.inc : cloudFin.exp;
+    const tot = list.reduce((t, x) => t + (Number(x.amount) || 0), 0), tons = inc ? list.reduce((t, x) => t + (Number(x.tons) || 0), 0) : 0;
+    $('finTotals').textContent = list.length ? `${list.length} ${inc ? 'תעודות' : 'חשבוניות'} · סה״כ ${money(tot)}${inc ? ' · ' + fmt(tons) + ' טון' : ''}` : '';
+    $('finList').innerHTML = list.length ? list.map((x) => {
+      const ps = Array.isArray(x.alloc) ? x.alloc.map((a) => a.n) : (x.parcels || []);
+      const d = x.date ? dateIL(new Date(x.date + 'T00:00:00')) : '';
+      const sub = [d, inc ? x.crop : x.category, inc && x.tons ? fmt(Number(x.tons)) + ' טון' : '', ps.length ? 'חלקות ' + ps.join(', ') : '', (inc ? x.ticket : x.invoice) ? '#' + (inc ? x.ticket : x.invoice) : '', x.note].filter(Boolean).join(' · ');
+      return `<div class="fin-row" data-id="${esc(x.id)}"><div><b>${esc((inc ? x.buyer : x.vendor) || '—')}</b></div><div class="fr-amt">${money(Number(x.amount) || 0)}</div><div class="fr-sub">${esc(sub)}</div>${cloud[x.id] ? `<button type="button" class="log-del fr-del" data-del="${esc(x.id)}" aria-label="מחק">${SVG_X}</button>` : ''}</div>`;
+    }).join('') : `<p class="fin-empty">${inc ? 'עדיין אין תעודות שקילה.' : 'עדיין אין חשבוניות.'} לחץ על "+" למעלה כדי להוסיף.</p>`;
+    let st = null; try { st = window.GadashSync && window.GadashSync.enabled ? window.GadashSync.status() : null; } catch (e) { /* ignore */ }
+    const signed = st && st.state && st.state !== 'signedout';
+    $('finAuth').textContent = signed ? 'מחובר: הנתונים נשמרים בענן המוגן.' : 'לא מחובר: מה שתזין נשמר רק במכשיר הזה ולא בענן. כדי לסנכרן, התחבר דרך הכפתור ☁ למעלה.';
+  }
+  (function initFin() {
+    if (!$('finForm')) return;
+    $('fDate').value = todayStr();
+    $('fCrops').innerHTML = [...new Set(parcels.map((p) => getCrop27(p)).filter(Boolean))].map((c) => `<option value="${esc(c)}">`).join('');
+    $('finSeg').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-k]'); if (b) setFinKind(b.dataset.k); });
+    $('fGrid').addEventListener('click', (ev) => { const b = ev.target.closest('.ord-n'); if (!b) return; const n = Number(b.dataset.n), a = fSel[finKind]; fSel[finKind] = (a.includes(n) ? a.filter((x) => x !== n) : a.concat(n)).sort((x, y) => x - y); renderFinPicker(); });
+    $('fCrops2').addEventListener('click', (ev) => {
+      const b = ev.target.closest('.ord-crop'); if (!b) return;
+      const ns = parcels.filter((p) => { const f = cropFam(p); return f && f.key === b.dataset.crop; }).map((p) => p.n);
+      const a = fSel[finKind]; fSel[finKind] = (ns.every((n) => a.includes(n)) ? a.filter((n) => !ns.includes(n)) : [...new Set(a.concat(ns))]).sort((x, y) => x - y); renderFinPicker();
+    });
+    $('fAdd').addEventListener('click', () => {
+      const inc = finKind === 'inc', msg = $('fMsg'), ns = fSel[finKind];
+      const date = $('fDate').value, party = $('fParty').value.trim(), amount = Number($('fAmount').value), ref = $('fRef').value.trim(), tons = Number($('fTons').value);
+      if (!date) { msg.textContent = 'חסר תאריך'; return; }
+      if (!party) { msg.textContent = inc ? 'חסר שם קונה' : 'חסר שם ספק'; return; }
+      if (!(amount > 0) && !(inc && tons > 0)) { msg.textContent = 'חסר סכום'; return; }
+      if (inc && !(tons > 0)) { msg.textContent = 'חסר טונאז׳'; return; }
+      if (!ns.length) { msg.textContent = 'בחר לפחות חלקה אחת'; return; }
+      const arr = inc ? incomes : expenses;
+      if (ref && arr.some((x) => (inc ? x.ticket : x.invoice) === ref && (inc ? x.buyer : x.vendor) === party)) { msg.textContent = 'כבר קיימת רשומה עם אותו מספר ואותו ' + (inc ? 'קונה' : 'ספק') + '. לא נשמר כפול.'; return; }
+      const id = (inc ? 'inc-' : 'exp-') + date + '-' + Date.now().toString(36);
+      const rec = inc ? { id, date, buyer: party, crop: $('fCrop').value.trim(), tons, amount: amount || 0, parcels: ns.slice() } : { id, date, vendor: party, category: $('fCat').value.trim() || 'אחר', amount, parcels: ns.slice() };
+      if (ref) rec[inc ? 'ticket' : 'invoice'] = ref;
+      const note = $('fNote').value.trim(); if (note) rec.note = note;
+      cloudFin[inc ? 'inc' : 'exp'][id] = rec; saveFin(); mergeFin();
+      if (window.GadashSync) window.GadashSync.touch();
+      ['fParty', 'fCat', 'fCrop', 'fTons', 'fAmount', 'fRef', 'fNote'].forEach((i) => { $(i).value = ''; });
+      fSel[finKind] = []; renderFinPicker(); renderFin(); refreshAfterData();
+      msg.textContent = 'נשמר. החישוב ברווח והפסד התעדכן.';
+    });
+    $('finList').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-del]'); if (!b) return;
+      if (!confirm('למחוק את הרשומה?')) return;
+      delete cloudFin[finKind][b.dataset.del]; saveFin(); mergeFin();
+      if (window.GadashSync) window.GadashSync.touch();
+      renderFin(); refreshAfterData();
+    });
+    setFinKind('exp');
+  })();
+  { let t0 = 'home'; try { t0 = sessionStorage.getItem('gadash-tab') || 'home'; } catch (e) { /* ignore */ } showTab(['home', 'fin', 'ord', 'data'].includes(t0) ? t0 : 'home', false); }
+
   // deep link: #p=12 selects parcel 12, #p=12,e opens its edit form
   const m = location.hash.match(/p=(\d+)(,e)?/);
   if (m && parcels.some((x) => x.n === Number(m[1]))) {
     sel = Number(m[1]);
-    editing = !!m[2];
+    editing = !!m[2]; showTab('home', false);
     renderMap(); renderCallout();
   }
 

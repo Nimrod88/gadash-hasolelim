@@ -311,3 +311,17 @@ details.rm[open] > summary::before { content: '▾ '; }
 .ord-crop[data-off="false"] { background: #e6f1e4; border-color: #2f6b3a; color: #1c1a17; }
 .btn.wa { background: #25d366; color: #fff; border-color: #25d366; }
 .cfchip.rotw { border-color: #e0a15a; background: #fff4d6; }
+
+.tabs { position: sticky; top: 0; z-index: 50; display: flex; gap: 4px; background: #f4f1ea; padding: 8px 0; margin: 0 0 8px; border-bottom: 1px solid #d8d2c4; }
+.tabs button { flex: 1; font: inherit; font-size: 14.5px; font-weight: 600; padding: 9px 4px; border: 1px solid #d8d2c4; border-radius: 8px; background: #fff; color: #4a463f; cursor: pointer; }
+.tabs button[aria-current="true"] { background: #2f6b3a; color: #fff; border-color: #2f6b3a; }
+.tab-off { display: none !important; }
+.seg { display: flex; gap: 4px; margin: 0 0 8px; }
+.seg button { flex: 1; font: inherit; font-size: 13.5px; padding: 8px 4px; border: 1px solid #d8d2c4; border-radius: 8px; background: #fff; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: #e7efe3; border-color: #2f6b3a; font-weight: 700; }
+.fin-tot { font-size: 14px; margin: 10px 0 6px; font-weight: 600; }
+.fin-row { background: #fff; border: 1px solid #d8d2c4; border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 14px; }
+.fin-row .fr-sub { grid-column: 1 / -1; color: #6b675f; font-size: 12.5px; }
+.fin-row .fr-amt { font-weight: 700; color: #2f5d3a; }
+.fin-row .fr-del { grid-column: 2; grid-row: 1; justify-self: end; }
+.fin-empty { color: #6b675f; font-size: 14px; padding: 8px 0; }
