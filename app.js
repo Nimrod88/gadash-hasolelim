@@ -393,6 +393,58 @@
       <p class="hint">${esc(protocols.source)} · מידע מנחה, לא תחליף לשיקול דעת אגרונומי ולתווית התכשיר</p>
     </details>`;
   }
+  // ---- חוקי מחזור זרעים (rotation-rules.json): גידול, מינימום שנות הפסקה, סיבה ----
+  let rotRules = { targetYear: 2027, rules: [] };
+  fetch('rotation-rules.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d && Array.isArray(d.rules)) { rotRules = d; refreshRot(); }
+  }).catch(() => {});
+  function refreshRot() { try { if (sel) renderCallout(); renderAlerts(); } catch (e) { /* not ready */ } }
+  const ruleMatches = (pats, crop) => (pats || []).some((m) => crop && String(crop).toLowerCase().includes(String(m).toLowerCase()));
+  // היסטוריית גידולים של חלקה לבדיקת מחזור: רשומות ידניות עם שנה, ונתון המשרד (שנת העדכון, משוערת)
+  function rotHistory(p, beforeYear) {
+    const o = overrides[p.n] || {};
+    const out = [];
+    if (Array.isArray(o.history)) for (const h of o.history) { const y = Number(h.year); if (h.crop && y && y < beforeYear) out.push({ year: y, crop: h.crop, src: h.src || 'עודכן ידנית', approx: false }); }
+    const my = p.upd ? new Date(p.upd).getFullYear() : null;
+    if (p.crop && my && my < beforeYear && !out.some((h) => h.crop === p.crop)) out.push({ year: my, crop: p.crop, src: 'משרד החקלאות', approx: true });
+    return out;
+  }
+  // מחזיר רשימת הפרות לשיוך הגידול crop לחלקה p (בשנת היעד)
+  function rotationCheck(p, crop) {
+    const Y = rotRules.targetYear || 2027, hist = rotHistory(p, Y), out = [];
+    for (const r of rotRules.rules || []) {
+      if (!ruleMatches(r.match || [r.crop], crop)) continue;
+      const prevPats = r.previous && r.previous.length ? r.previous : (r.match || [r.crop]);
+      const hits = hist.filter((h) => ruleMatches(prevPats, h.crop));
+      if (!hits.length) continue;
+      const last = hits.reduce((a, b) => (b.year > a.year ? b : a));
+      const gap = Y - last.year - 1;
+      if (gap < r.minBreakYears) out.push({ rule: r, last, gap, ok: last.year + r.minBreakYears + 1 });
+    }
+    return out;
+  }
+  function rotText(p, crop, v) {
+    const when = v.last.approx ? `${v.last.year} (שנה משוערת לפי עדכון ${v.last.src})` : `${v.last.year} (${v.last.src})`;
+    return `חוק מחזור זרעים: ${crop} בחלקה ${p.n}. ${v.last.crop} נרשם בה ב-${when}, הפסקה של ${Math.max(0, v.gap)} שנים בלבד. הכלל: ${v.rule.minBreakYears} שנים לפחות בין שתילות${v.rule.reason ? ', ' + v.rule.reason : ''}. מועד מוקדם מותר: ${v.ok}.`;
+  }
+  let rotNotice = null; // {n, texts, prev:{crop,cropSrc}}: אזהרה אחרי שיוך, עם ביטול
+  function assignCrop(p, crop, src) {
+    const o = overrides[p.n] = overrides[p.n] || {};
+    const prev = { crop: o.crop, cropSrc: o.cropSrc };
+    o.crop = crop; o.cropSrc = src;
+    saveOverrides();
+    const vs = rotationCheck(p, crop);
+    rotNotice = vs.length ? { n: p.n, texts: vs.map((v) => rotText(p, crop, v)), prev } : null;
+  }
+  function rotBlock(p) {
+    const crop = getCrop27(p);
+    if (!crop) return '';
+    const vs = rotationCheck(p, crop);
+    if (!vs.length) return '';
+    const undo = rotNotice && rotNotice.n === p.n ? ' <button type="button" class="btn small" id="rotUndo">בטל שיוך</button>' : '';
+    return `<div class="rotwarn">🔁 ⚠️ ${vs.map((v) => esc(rotText(p, crop, v))).join('<br>')}${undo}<div class="rot-note">אפשר להמשיך אם החלטת אחרת, זו אזהרה ולא חסימה. אם הנתון על ההיסטוריה שגוי, תקן בעריכת החלקה.</div></div>`;
+  }
+
   // ---- סטטוס אגרונומי עכשיו (agronomy-rules.json, נגזר מ-protocols.json) ----
   let agroRules = null;
   fetch('agronomy-rules.json').then((r) => (r.ok ? r.json() : null)).then((d) => { agroRules = d; if (sel) renderCallout(); renderAlerts(); }).catch(() => {});
@@ -520,7 +572,9 @@
         if (vines.length) wx.push({ text: `🍇 גשם ולחות: סיכון לכימשון (Downy mildew) בכרם. שקול ניטור וטיפול מונע.`, ns: vines });
       }
     }
-    return { phi, crit: Object.values(crit), wx };
+    const rot = [];
+    for (const p of parcels) { const c = getCrop27(p); if (!c) continue; for (const v of rotationCheck(p, c)) rot.push({ n: p.n, text: rotText(p, c, v) }); }
+    return { phi, crit: Object.values(crit), wx, rot };
   }
   const alertsEl = document.getElementById('alerts');
   // גשם נמדד ידנית (תחנת שכן): נשמר ביומן תחת המפתח 'rain' ולכן מסונכרן כמו שאר הרשומות
@@ -558,7 +612,8 @@
       parts.push(`<div class="al-row ${x.left <= 2 ? 'al-unlock' : 'al-phi'}">${x.left <= 2 ? '🔓' : '⛔'} חלקה ${chip(x.n)} בהמתנה מריסוס (${esc(x.chem)}): ${when} (${esc(fmtDate(x.rel))})</div>`);
     }
     for (const c of d.crit) parts.push(`<div class="al-row al-crit">⚠️ חלון קריטי · ${esc(c.crop)}: ${esc(c.stage)} ${c.ns.slice(0, 40).map(chip).join('')}${c.ns.length > 40 ? ' ...' : ''}</div>`);
-    const count = d.phi.length + d.crit.length + d.wx.length;
+    for (const r of d.rot) parts.push(`<div class="al-row al-crit">🔁 ${esc(r.text)} ${chip(r.n)}</div>`);
+    const count = d.phi.length + d.crit.length + d.wx.length + d.rot.length;
     if (!parts.length) { alertsEl.hidden = true; alertsEl.innerHTML = ''; return; }
     const wasOpen = alertsEl.dataset.open;
     const open = wasOpen != null ? wasOpen === '1' : count > 0;
@@ -915,6 +970,7 @@
           : '<p class="id-crop">גידול 2027: <strong class="unc">טרם שויך</strong></p>'}
         ${agroBlock(p)}
         ${cropfix}
+        ${rotBlock(p)}
         ${phenoLine}
         ${ndviBlock(p)}
         ${protocolBlock(p)}
@@ -939,10 +995,7 @@
         </details>`;
       document.getElementById('editBtn').addEventListener('click', () => { editing = true; renderCallout(); });
       callout.querySelectorAll('.cfchip[data-crop]').forEach((btn) => btn.addEventListener('click', () => {
-        const o = overrides[p.n] = overrides[p.n] || {};
-        o.crop = btn.dataset.crop;
-        o.cropSrc = 'plan27';
-        saveOverrides();
+        assignCrop(p, btn.dataset.crop, 'plan27');
         renderCallout(); renderRows(); renderSeason();
       }));
       const phSave = (k, v) => { const o = overrides[p.n] = overrides[p.n] || {}; if (v) o[k] = v; else delete o[k]; if (k === 'pheno') o.phenoAt = Date.now(); saveOverrides(); };
@@ -963,15 +1016,19 @@
           const name = inp.value.trim().replace(/\s+/g, ' ');
           if (!name) { inp.focus(); return; }
           if (!cropPool().includes(name)) { customCrops.push(name); saveCrops(); }
-          const o = overrides[p.n] = overrides[p.n] || {};
-          o.crop = name;
-          o.cropSrc = PLAN_CHIPS.includes(name) ? 'plan27' : 'manual';
-          saveOverrides();
+          assignCrop(p, name, PLAN_CHIPS.includes(name) ? 'plan27' : 'manual');
           renderCallout(); renderRows(); renderSeason();
         };
         document.getElementById('cfAddGo').addEventListener('click', doAddCrop);
         document.getElementById('cfAddName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doAddCrop(); } });
       }
+      const rotUndo = document.getElementById('rotUndo');
+      if (rotUndo) rotUndo.addEventListener('click', () => {
+        const o = overrides[p.n] = overrides[p.n] || {};
+        const pv = rotNotice && rotNotice.prev;
+        if (pv && pv.crop) { o.crop = pv.crop; o.cropSrc = pv.cropSrc; } else { delete o.crop; delete o.cropSrc; }
+        rotNotice = null; saveOverrides(); renderCallout(); renderRows(); renderSeason();
+      });
       document.getElementById('log-add').addEventListener('click', () => {
         const opEl = document.getElementById('log-op');
         const op = opEl.value.trim();
@@ -1362,6 +1419,7 @@
     const lines = document.getElementById('bulkText').value.split(/\n+/);
     let ok = 0;
     const errs = [];
+    const rotWarns = [];
     for (const line of lines) {
       const t = line.trim();
       if (!t) continue;
@@ -1374,13 +1432,14 @@
       o.crop = mc.crop;
       o.cropSrc = mc.custom ? 'manual' : 'plan27';
       ok++;
+      for (const v of rotationCheck(p, mc.crop)) rotWarns.push(rotText(p, mc.crop, v));
     }
     if (ok) {
       saveOverrides();
       renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason();
     }
     msg.textContent = (ok ? `שויכו ${ok} חלקות ✓` : 'לא שויכה אף חלקה') +
-      (errs.length ? ` · לא זוהו: ${errs.join(' ; ')}` : '');
+      (errs.length ? ` · לא זוהו: ${errs.join(' ; ')}` : '') + (rotWarns.length ? ` · ⚠️ ${rotWarns.join(' | ')}` : '');
   });
 
   document.getElementById('exportCsvBtn').addEventListener('click', exportLogCsv);
