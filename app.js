@@ -217,7 +217,7 @@
     try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { return {}; }
   }
   function saveOverrides() {
-    setTimeout(() => { try { renderAlerts(); } catch (e) { /* not ready */ } }, 0);
+    setTimeout(() => { try { renderAlerts(); renderLegend(); renderMap(); } catch (e) { /* not ready */ } }, 0);
     try { localStorage.setItem(LS_KEY, JSON.stringify(overrides)); } catch (e) { /* storage full/blocked */ }
     if (window.GadashSync) window.GadashSync.touch();
   }
@@ -623,11 +623,50 @@
   const callout = document.getElementById('callout');
   const rows = document.getElementById('rows');
 
+  // ---- צבע לפי גידול (משפחת גידול), ניטרלי כשלא שויך ----
+  const LS_CM = 'gadash-colormode-v1';
+  let colorMode = 'crop';
+  try { const m = localStorage.getItem(LS_CM); if (m === 'branch' || m === 'crop') colorMode = m; } catch (e) { /* default */ }
+  let hiddenCrops = [];
+  const NEUTRAL = '#9a9a9a';
+  // פלטה בטוחה לעיוורון צבעים (בסיס Okabe-Ito), מוסיפה ירוקים/סגול למטעים
+  const FAMILY = [
+    { key: 'חיטה', re: /חיטה/, color: '#E69F00' },
+    { key: 'תירס', re: /תירס/, color: '#0072B2' },
+    { key: 'בקיה', re: /בקיה/, color: '#009E73' },
+    { key: 'קצח', re: /קצח/, color: '#CC79A7' },
+    { key: 'שיבולת שועל', re: /שיבולת|שעורה/, color: '#56B4E9' },
+    { key: 'אבטיח / מללי', re: /אבטיח|מללי/, color: '#D55E00' },
+    { key: 'זית', re: /זית/, color: '#B8D437' },
+    { key: 'אבוקדו', re: /אבוקדו/, color: '#1B5E20' },
+    { key: 'כרם', re: /ענב|עינב|כרם/, color: '#7B1FA2' },
+  ];
+  const EXTRA = ['#E7298A', '#1F78B4', '#A6761D', '#FB9A99', '#33A02C', '#6A3D9A', '#B15928'];
+  function cropFam(p) {
+    const c = (getCrop27(p) || '').trim();
+    if (!c) return null;
+    const f = FAMILY.find((x) => x.re.test(c));
+    if (f) return { key: f.key, color: f.color };
+    let h = 0; for (const ch of c) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return { key: c, color: EXTRA[h % EXTRA.length] };
+  }
+  const famKey = (p) => { const f = cropFam(p); return f ? f.key : '__none'; };
+  const isHiddenP = (p) => (colorMode === 'crop' ? hiddenCrops.includes(famKey(p)) : hidden.includes(getBranch(p)));
+  const fillOf = (p) => (colorMode === 'crop' ? (cropFam(p) ? cropFam(p).color : NEUTRAL) : (COLORS[getBranch(p)] || '#999'));
   function renderLegend() {
-    legend.innerHTML = branches.map((b) => {
-      const off = hidden.includes(b);
-      return `<button type="button" class="hs-chip" data-branch="${esc(b)}" data-off="${off}"><i style="background:${COLORS[b]}"></i>${esc(BRANCH_LABEL[b])} (${parcels.filter((p) => getBranch(p) === b).length})</button>`;
-    }).join('');
+    const mode = `<div class="hs-mode"><span>צבע לפי:</span><button type="button" class="hs-mbtn" data-mode="crop" data-on="${colorMode === 'crop'}">גידול</button><button type="button" class="hs-mbtn" data-mode="branch" data-on="${colorMode === 'branch'}">ענף</button></div>`;
+    if (colorMode === 'branch') {
+      legend.innerHTML = mode + branches.map((b) => {
+        const off = hidden.includes(b);
+        return `<button type="button" class="hs-chip" data-branch="${esc(b)}" data-off="${off}"><i style="background:${COLORS[b]}"></i>${esc(BRANCH_LABEL[b])} (${parcels.filter((p) => getBranch(p) === b).length})</button>`;
+      }).join('');
+      return;
+    }
+    const m = new Map();
+    for (const p of parcels) { const f = cropFam(p); const k = f ? f.key : '__none'; const e = m.get(k) || { color: f ? f.color : NEUTRAL, n: 0, d: 0 }; e.n++; e.d += p.dunam || 0; m.set(k, e); }
+    const items = [...m.entries()].filter(([k]) => k !== '__none').sort((a, b) => b[1].d - a[1].d);
+    if (m.has('__none')) items.push(['__none', m.get('__none')]);
+    legend.innerHTML = mode + items.map(([k, e]) => `<button type="button" class="hs-chip" data-crop="${esc(k)}" data-off="${hiddenCrops.includes(k)}"><i style="background:${e.color}"></i>${k === '__none' ? 'טרם שויך גידול' : esc(k)} (${e.n})</button>`).join('');
   }
 
   // שכבת אריחים קבועה: אלמנטי ה-<image> נשמרים בין רינדורים (אין יצירה מחדש/טעינה מחדש בגרירה, זום או איפוס).
@@ -692,15 +731,15 @@
     let s = '';
     updateTiles();
     for (const p of parcels) {
-      const br = getBranch(p);
-      if (hidden.includes(br)) continue;
+      if (isHiddenP(p)) continue;
       const isSel = sel === p.n;
-      s += `<path data-n="${p.n}" d="${p.d}" fill="${COLORS[br] || '#999'}" fill-opacity="${isSel ? 0.55 : 0.35}" stroke="${isSel ? '#ffd60a' : '#ffffff'}" stroke-opacity="${isSel ? 1 : 0.9}" stroke-width="${isSel ? view.w / 220 : view.w / 600}" stroke-linejoin="round" style="cursor:pointer"/>`;
+      const neutral = colorMode === 'crop' && !cropFam(p);
+      s += `<path data-n="${p.n}" d="${p.d}" fill="${fillOf(p)}" fill-opacity="${isSel ? 0.6 : neutral ? 0.22 : colorMode === 'crop' ? 0.55 : 0.35}" stroke="${isSel ? '#ffd60a' : '#ffffff'}" stroke-opacity="${isSel ? 1 : 0.9}" stroke-width="${isSel ? view.w / 220 : view.w / 600}" stroke-linejoin="round" style="cursor:pointer"/>`;
       if (ndviAnomaly(p))
         s += `<path data-n="${p.n}" d="${p.d}" fill="none" stroke="#ff5a4d" stroke-width="${view.w / 280}" stroke-dasharray="${view.w / 140} ${view.w / 280}" stroke-linejoin="round" pointer-events="none"/>`;
     }
     for (const p of parcels) {
-      if (hidden.includes(getBranch(p))) continue;
+      if (isHiddenP(p)) continue;
       if (!(p.dunam >= 80 * (view.w / FULL.w) || sel === p.n)) continue;
       const c = centers[p.n - 1];
       const nm = getName(p);
@@ -1104,10 +1143,17 @@
   }, { passive: false });
 
   legend.addEventListener('click', (e) => {
+    const mb = e.target.closest('.hs-mbtn');
+    if (mb) { colorMode = mb.dataset.mode; try { localStorage.setItem(LS_CM, colorMode); } catch (err) { /* ignore */ } renderLegend(); renderMap(); return; }
     const chip = e.target.closest('.hs-chip');
     if (!chip) return;
-    const b = chip.dataset.branch;
-    hidden = hidden.includes(b) ? hidden.filter((x) => x !== b) : hidden.concat(b);
+    if (chip.dataset.crop != null) {
+      const k = chip.dataset.crop;
+      hiddenCrops = hiddenCrops.includes(k) ? hiddenCrops.filter((x) => x !== k) : hiddenCrops.concat(k);
+    } else {
+      const b = chip.dataset.branch;
+      hidden = hidden.includes(b) ? hidden.filter((x) => x !== b) : hidden.concat(b);
+    }
     renderLegend(); renderMap();
   });
 
