@@ -4,6 +4,8 @@
 parcels:[n..] (פיצול לפי דונם) או alloc:[{n, tons?, amount?}] (פיצול מפורש; החסר מחושב יחסית לפי הטונות/הסכום).
 כפילות: אותו ticket+buyer או אותו id מדלגת."""
 import json, sys, re
+if '--demo' not in sys.argv:
+    sys.exit('אסור: incomes.json בריפו ציבורי (מוגש באתר ללא התחברות). נתוני אמת לא נכנסים לכאן. השתמש ב---demo לנתוני דמה בלבד, או במסלול הפרטי (ראו EXPENSES.md).')
 P = 'incomes.json'
 d = json.load(open(P, encoding='utf8'))
 known = {p for p in range(1, 400)}
