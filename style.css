@@ -354,3 +354,17 @@ a.btn { text-decoration: none; }
   .pv-bar { display: none !important; }
   .pv-t { font-size: 11pt; }
 }
+
+.ops-item { border: 1px solid #d8d2c4; border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; background: #fff; font-size: 14px; }
+.ops-item.low { border-color: #c0392b; }
+.ops-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.ops-qty { width: 90px; min-height: 36px; }
+.ops-d.warn { color: #c0392b; font-weight: 600; }
+.ops-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.ops-form label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.ops-form input, .ops-form select { min-height: 38px; font: inherit; }
+.ops-form .btn { grid-column: 1 / -1; justify-content: center; }
+.ops-bar { height: 12px; background: #eee; border-radius: 6px; overflow: hidden; margin: 8px 0; }
+.ops-bar i { display: block; height: 100%; background: #2f5d3a; }
+.ops-bar i.warn { background: #e8a317; }
+.ops-bar i.crit { background: #c0392b; }

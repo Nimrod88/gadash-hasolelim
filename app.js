@@ -522,6 +522,95 @@
     window.scrollTo(0, 0);
   }
 
+  // ---- תפעול: מחסן, ציוד, מכסת קולחין, בדיקות מעבדה (שלב B) ----
+  const LS_OPS = 'gadash-ops-v1', LS_LABS = 'gadash-labs-v1';
+  let ops = { inv: {}, eq: {}, qt: null };
+  try { const c = JSON.parse(localStorage.getItem(LS_OPS)); if (c && typeof c === 'object') ops = { inv: c.inv || {}, eq: c.eq || {}, qt: c.qt || null }; } catch (e) { /* none */ }
+  let labs = {};
+  try { const c = JSON.parse(localStorage.getItem(LS_LABS)); if (c && typeof c === 'object' && !Array.isArray(c)) labs = c; } catch (e) { /* none */ }
+  function saveOps() { try { localStorage.setItem(LS_OPS, JSON.stringify(ops)); } catch (e) { /* full */ } if (window.GadashSync) window.GadashSync.touch(); }
+  function saveLabs() { try { localStorage.setItem(LS_LABS, JSON.stringify(labs)); } catch (e) { /* full */ } if (window.GadashSync) window.GadashSync.touch(); }
+  const INV_CATS = ['דשן', 'חומר הדברה', 'זרעים', 'דלק ושמנים', 'אחר'];
+  const INV_UNITS = ['ליטר', 'ק"ג', 'שקים', 'יחידות'];
+  const LAB_TYPES = ['קרקע', 'מי קולחין', 'עלים ופטוטרות'];
+  const todayISO = () => new Date().toLocaleDateString('en-CA');
+  const daysTo = (iso) => Math.round((new Date(iso + 'T00:00:00') - new Date(todayISO() + 'T00:00:00')) / 86400000);
+  const numOr = (v) => { const x = Number(String(v).replace(',', '.')); return Number.isFinite(x) ? x : null; };
+  function quotaSeason() {
+    const q = ops.qt; if (!q || !(Number(q.m3) > 0)) return null;
+    const now = new Date(), y = now.getMonth() >= 9 ? now.getFullYear() : now.getFullYear() - 1;
+    const from = q.from || `${y}-10-01`;
+    let used = 0;
+    for (const n of Object.keys(log)) { if (n === 'rain') continue; for (const e of log[n] || []) if (e && e.date >= from && Number(e.waterM3) > 0) used += Number(e.waterM3); }
+    return { quota: Number(q.m3), used, pct: used / Number(q.m3) * 100, from };
+  }
+  function opsAlerts() {
+    const out = [];
+    for (const it of Object.values(ops.inv)) if (Number(it.min) > 0 && Number(it.qty) <= Number(it.min)) out.push({ sev: 'crit', text: `מלאי נמוך: ${it.name} (${it.qty} ${it.unit}, סף ${it.min})` });
+    const lbl = { service: 'טיפול', test: 'טסט', ins: 'ביטוח' };
+    for (const e of Object.values(ops.eq)) for (const k of ['service', 'test', 'ins']) { const d = e[k]; if (!d) continue; const l = daysTo(d); if (l <= 14) out.push({ sev: l < 0 ? 'crit' : 'warn', text: `${e.name}: ${lbl[k]} ${l < 0 ? `באיחור ${-l} ימים` : l === 0 ? 'היום' : `בעוד ${l} ימים`} (${isoIL(d)})` }); }
+    const q = quotaSeason(); if (q && q.pct >= 80) out.push({ sev: q.pct >= 100 ? 'crit' : 'warn', text: `מכסת קולחין: נוצלו ${Math.round(q.pct)}% (${Math.round(q.used)} מתוך ${Math.round(q.quota)} מ"ק)` });
+    return out;
+  }
+  const opt = (arr, sel) => arr.map((x) => `<option${x === sel ? ' selected' : ''}>${esc(x)}</option>`).join('');
+  function renderOps() {
+    const el = document.getElementById('opsBody'); if (!el) return;
+    const open = {}; el.querySelectorAll('details[data-k]').forEach((d) => { open[d.dataset.k] = d.open; });
+    const inv = Object.values(ops.inv).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+    const eq = Object.values(ops.eq).sort((a, b) => a.name.localeCompare(b.name, 'he'));
+    const q = quotaSeason();
+    const eqd = (e, k, l) => e[k] ? `<span class="ops-d${daysTo(e[k]) <= 14 ? ' warn' : ''}">${l}: ${esc(isoIL(e[k]))}</span>` : '';
+    el.innerHTML = `
+    <details class="acc" data-k="q"${open.q ? ' open' : ''}><summary>מכסת קולחין עונתית${q ? ` · ${Math.round(q.pct)}%` : ''}</summary>
+      ${q ? `<div class="ops-bar"><i class="${q.pct >= 100 ? 'crit' : q.pct >= 80 ? 'warn' : ''}" style="width:${Math.min(100, q.pct)}%"></i></div><p class="hint">נוצלו <b>${Math.round(q.used)}</b> מ"ק מתוך <b>${Math.round(q.quota)}</b> (${Math.round(q.pct)}%), לפי כל ההשקיות ביומן מאז ${esc(isoIL(q.from))}.</p>` : '<p class="hint">הגדר מכסה כדי לעקוב אחרי הניצול מול יומן ההשקיות.</p>'}
+      <div class="ops-form"><label>מכסה (מ"ק)<input type="number" id="qM3" inputmode="decimal" value="${ops.qt ? esc(ops.qt.m3) : ''}"></label>
+      <label>מתחילת עונה<input type="date" id="qFrom" value="${esc(q ? q.from : '')}"></label>
+      <button type="button" class="btn small primary" id="qSave">שמור</button></div></details>
+    <details class="acc" data-k="inv"${open.inv ? ' open' : ''}><summary>מחסן (${inv.length})</summary>
+      ${inv.map((it) => { const low = Number(it.min) > 0 && Number(it.qty) <= Number(it.min); return `<div class="ops-item${low ? ' low' : ''}" data-id="${it.id}"><div><b>${esc(it.name)}</b> <span class="mp-muted">${esc(it.cat)}</span>${low ? ' <span class="badge">מלאי נמוך</span>' : ''}</div><div class="ops-row"><input type="number" class="ops-qty" inputmode="decimal" value="${esc(it.qty)}" aria-label="כמות"> <span>${esc(it.unit)}</span><span class="mp-muted">סף: ${esc(it.min || 0)}</span><button type="button" class="btn small danger" data-act="del-inv">מחק</button></div></div>`; }).join('') || '<p class="hint">אין פריטים עדיין.</p>'}
+      <div class="ops-form"><label>שם<input type="text" id="invName"></label><label>קטגוריה<select id="invCat">${opt(INV_CATS)}</select></label>
+      <label>כמות<input type="number" id="invQty" inputmode="decimal"></label><label>יחידה<select id="invUnit">${opt(INV_UNITS)}</select></label>
+      <label>סף התראה<input type="number" id="invMin" inputmode="decimal"></label><button type="button" class="btn small primary" id="invAdd">הוסף</button></div></details>
+    <details class="acc" data-k="eq"${open.eq ? ' open' : ''}><summary>ציוד (${eq.length})</summary>
+      ${eq.map((e) => `<div class="ops-item" data-id="${e.id}"><div><b>${esc(e.name)}</b>${e.hours != null && e.hours !== '' ? ` <span class="mp-muted">${esc(e.hours)} שעות מנוע</span>` : ''}</div><div class="ops-row">${eqd(e, 'service', 'טיפול')}${eqd(e, 'test', 'טסט')}${eqd(e, 'ins', 'ביטוח')}</div>${e.note ? `<div class="mp-muted">${esc(e.note)}</div>` : ''}<div class="ops-row"><button type="button" class="btn small" data-act="hrs-eq">עדכן שעות</button><button type="button" class="btn small danger" data-act="del-eq">מחק</button></div></div>`).join('') || '<p class="hint">אין ציוד עדיין.</p>'}
+      <div class="ops-form"><label>שם<input type="text" id="eqName"></label><label>שעות מנוע<input type="number" id="eqHrs" inputmode="decimal"></label>
+      <label>טיפול הבא<input type="date" id="eqSvc"></label><label>טסט הבא<input type="date" id="eqTest"></label><label>ביטוח עד<input type="date" id="eqIns"></label>
+      <label>הערה<input type="text" id="eqNote"></label><button type="button" class="btn small primary" id="eqAdd">הוסף</button></div>
+      <p class="hint">התראה במרכז ההתראות 14 יום לפני כל תאריך.</p></details>`;
+  }
+  function opsChanged() { saveOps(); renderOps(); renderAlerts(); }
+  function wireOps() {
+    const el = document.getElementById('opsBody'); if (!el) return;
+    const v = (id) => document.getElementById(id).value.trim();
+    el.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button'); if (!b) return;
+      const row = b.closest('.ops-item'), id = row && row.dataset.id;
+      if (b.id === 'qSave') { const m = numOr(v('qM3')); if (!(m > 0)) return; ops.qt = { m3: m, from: v('qFrom') || '' }; opsChanged(); }
+      else if (b.id === 'invAdd') { const name = v('invName'), qty = numOr(v('invQty')); if (!name || qty == null) { alert('חסר שם או כמות'); return; } const nid = String(Date.now()); ops.inv[nid] = { id: nid, name, cat: v('invCat'), qty, unit: v('invUnit'), min: numOr(v('invMin')) || 0 }; opsChanged(); }
+      else if (b.id === 'eqAdd') { const name = v('eqName'); if (!name) { alert('חסר שם'); return; } const nid = String(Date.now()); ops.eq[nid] = { id: nid, name, hours: v('eqHrs'), service: v('eqSvc'), test: v('eqTest'), ins: v('eqIns'), note: v('eqNote') }; opsChanged(); }
+      else if (b.dataset.act === 'del-inv' && id) { if (confirm('למחוק את הפריט?')) { delete ops.inv[id]; opsChanged(); } }
+      else if (b.dataset.act === 'del-eq' && id) { if (confirm('למחוק את הציוד?')) { delete ops.eq[id]; opsChanged(); } }
+      else if (b.dataset.act === 'hrs-eq' && id) { const h = prompt('שעות מנוע נוכחיות:', ops.eq[id].hours || ''); const n = h == null ? null : numOr(h); if (n != null) { ops.eq[id] = { ...ops.eq[id], hours: n }; opsChanged(); } }
+    });
+    el.addEventListener('change', (ev) => { const i = ev.target.closest('.ops-qty'); if (!i) return; const id = i.closest('.ops-item').dataset.id, n = numOr(i.value); if (n != null && ops.inv[id]) { ops.inv[id] = { ...ops.inv[id], qty: n }; opsChanged(); } });
+  }
+  const labsOf = (n) => labs[n] || (labs[n] = []);
+  function renderLabSection(p) {
+    const arr = (labs[p.n] || []).slice().sort((a, b) => (a.date < b.date ? 1 : -1));
+    return `<details class="acc" id="labAcc"><summary>בדיקות מעבדה${arr.length ? ` (${arr.length})` : ''}</summary>
+      ${arr.map((e) => `<div class="sc-item" data-id="${e.id}"><div class="sc-head"><b>${esc(isoIL(e.date))}</b><span>${esc(e.type)}</span></div><div>${esc(e.note || '')}</div><div class="sc-act"><span></span><button type="button" class="btn small danger" data-act="lab-del">מחק</button></div></div>`).join('') || '<p class="hint">אין בדיקות עדיין.</p>'}
+      <div class="ops-form"><label>תאריך<input type="date" id="labDate" value="${todayISO()}"></label><label>סוג<select id="labType">${opt(LAB_TYPES)}</select></label>
+      <label>תוצאה / הערה<input type="text" id="labNote"></label><button type="button" class="btn small primary" id="labAdd">הוסף בדיקה</button></div></details>`;
+  }
+  function wireLab(p) {
+    const acc = document.getElementById('labAcc'); if (!acc) return;
+    acc.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.id === 'labAdd') { const date = document.getElementById('labDate').value; if (!date) return; labsOf(p.n).push({ id: Date.now(), date, type: document.getElementById('labType').value, note: document.getElementById('labNote').value.trim() }); saveLabs(); renderCallout(); const a = document.getElementById('labAcc'); if (a) a.open = true; }
+      else if (b.dataset.act === 'lab-del') { const id = b.closest('.sc-item').dataset.id; labs[p.n] = labsOf(p.n).filter((e) => String(e.id) !== id); if (!labs[p.n].length) delete labs[p.n]; saveLabs(); renderCallout(); const a = document.getElementById('labAcc'); if (a) a.open = true; }
+    });
+  }
+
   // ---- NDVI (Sentinel-2, daily pipeline writes ndvi.json / ndvi-history.json) ----
   let ndviData = null;
   let ndviHist = null;
@@ -923,7 +1012,9 @@
     }
     for (const c of d.crit) parts.push(`<div class="al-row al-crit">חלון קריטי · ${esc(c.crop)}: ${esc(c.stage)} ${c.ns.slice(0, 40).map(chip).join('')}${c.ns.length > 40 ? ' ...' : ''}</div>`);
     for (const r of d.rot) parts.push(`<div class="al-row al-crit">${esc(r.text)} ${chip(r.n)}</div>`);
-    const count = d.phi.length + d.crit.length + d.wx.length + d.rot.length;
+    const oa = opsAlerts();
+    for (const x of oa) parts.push(`<div class="al-row ${x.sev === 'crit' ? 'al-phi' : 'al-crit'}">${esc(x.text)}</div>`);
+    const count = d.phi.length + d.crit.length + d.wx.length + d.rot.length + oa.length;
     if (!parts.length) { alertsEl.hidden = true; alertsEl.innerHTML = ''; return; }
     const wasOpen = alertsEl.dataset.open;
     const open = wasOpen != null ? wasOpen === '1' : count > 0;
@@ -1298,6 +1389,7 @@
         </details>
         ${renderLogSection(p)}
         ${renderScoutSection(p)}
+        ${renderLabSection(p)}
         <details class="acc"><summary>תאריכים והיסטוריית גידולים</summary>
           ${dateItems.length ? `<dl>${dateItems.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
           <table class="hist"><tbody>${hist.map((h) => `<tr><td class="yr">${h.year}</td><td>${esc(h.crop)}</td><td class="src">${h.src ? esc(h.src) : ''}</td></tr>`).join('')}</tbody></table>
@@ -1309,6 +1401,7 @@
       document.getElementById('editBtn').addEventListener('click', () => { editing = true; renderCallout(); });
       document.getElementById('repBtn').addEventListener('click', () => showSprayReport(p));
       wireScout(p);
+      wireLab(p);
       callout.querySelectorAll('.cfchip[data-crop]').forEach((btn) => btn.addEventListener('click', () => {
         assignCrop(p, btn.dataset.crop, 'plan27');
         renderCallout(); renderRows(); renderSeason();
@@ -1504,7 +1597,7 @@
 
   // ---- export / import overrides ----
   document.getElementById('exportBtn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: 3, overrides, log, crops: customCrops, fin: cloudFin, scout }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: 3, overrides, log, crops: customCrops, fin: cloudFin, scout, ops, labs }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'gadash-hasolelim-edits.json';
@@ -1540,6 +1633,15 @@
             for (const kind of ['exp', 'inc']) { const src = data.fin[kind]; if (src && typeof src === 'object') for (const id of Object.keys(src)) if (src[id] && typeof src[id] === 'object') cloudFin[kind][id] = src[id]; }
             saveFin(); mergeFin();
             if (window.GadashSync) window.GadashSync.touch();
+          }
+          if (data.ops && typeof data.ops === 'object') {
+            for (const k of ['inv', 'eq']) for (const id of Object.keys(data.ops[k] || {})) if (!ops[k][id]) ops[k][id] = data.ops[k][id];
+            if (data.ops.qt && !ops.qt) ops.qt = data.ops.qt;
+            saveOps();
+          }
+          if (data.labs && typeof data.labs === 'object') {
+            for (const n of Object.keys(data.labs)) { const have = labsOf(n); for (const o of data.labs[n] || []) if (o && o.id != null && !have.some((x) => x.id === o.id)) have.push(o); if (have.length) labs[n] = have; }
+            saveLabs();
           }
           if (data.scout && typeof data.scout === 'object') { // תצפיות: מיזוג, בלי למחוק קיימות (תמונות לא נכללות בייצוא)
             for (const n of Object.keys(data.scout)) { const have = scoutOf(n); for (const o of data.scout[n] || []) if (o && o.id != null && !have.some((x) => x.id === o.id)) have.push({ ...o, photo: false }); if (have.length) scout[n] = have; }
@@ -1805,6 +1907,7 @@
     document.querySelectorAll('[data-tab]').forEach((el) => { if (el.tagName !== 'BUTTON') el.classList.toggle('tab-off', el.dataset.tab !== t); });
     document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === t)));
     try { sessionStorage.setItem('gadash-tab', t); } catch (e) { /* ignore */ }
+    if (t === 'ops') { try { renderOps(); } catch (e) { /* ignore */ } }
     if (t === 'fin') { try { renderSeason(); renderFin(); } catch (e) { /* ignore */ } }
     if (scroll !== false) window.scrollTo({ top: 0 });
   }
@@ -1893,7 +1996,7 @@
     });
     setFinKind('exp');
   })();
-  { let t0 = 'home'; try { t0 = sessionStorage.getItem('gadash-tab') || 'home'; } catch (e) { /* ignore */ } showTab(['home', 'fin', 'ord', 'data'].includes(t0) ? t0 : 'home', false); }
+  { let t0 = 'home'; try { t0 = sessionStorage.getItem('gadash-tab') || 'home'; } catch (e) { /* ignore */ } wireOps(); renderOps(); showTab(['home', 'fin', 'ord', 'ops', 'data'].includes(t0) ? t0 : 'home', false); }
 
   // deep link: #p=12 selects parcel 12, #p=12,e opens its edit form
   const m = location.hash.match(/p=(\d+)(,e)?/);
@@ -1907,10 +2010,10 @@
   const Sync = window.GadashSync;
   if (Sync && Sync.enabled) {
     Sync.init({
-      getState: () => ({ ov: overrides, log, crops: customCrops, exp: cloudFin.exp, inc: cloudFin.inc, sc: scout }),
+      getState: () => ({ ov: overrides, log, crops: customCrops, exp: cloudFin.exp, inc: cloudFin.inc, sc: scout, inv: ops.inv, eq: ops.eq, qt: ops.qt, lab: labs }),
       applyRemote: (changes) => {
         const touched = new Set();
-        let finChanged = false, scoutChanged = false;
+        let finChanged = false, scoutChanged = false, opsCh = false;
         for (const ch of changes) {
           if (ch.k === 'crops') {
             customCrops.splice(0, customCrops.length, ...(ch.del || !Array.isArray(ch.v) ? [] : ch.v.filter((x) => typeof x === 'string' && x.trim())));
@@ -1927,6 +2030,18 @@
             if (!ch.del && ch.v) arr.push(ch.v);
             if (arr.length) scout[n] = arr; else delete scout[n];
             scoutChanged = true;
+          } else if (ch.k.startsWith('inv:') || ch.k.startsWith('eq:')) {
+            const kind = ch.k.startsWith('inv:') ? 'inv' : 'eq', id = ch.k.split(':')[1];
+            if (ch.del || !ch.v) delete ops[kind][id]; else ops[kind][id] = ch.v;
+            opsCh = true;
+          } else if (ch.k === 'qt') {
+            ops.qt = ch.del || !ch.v ? null : ch.v; opsCh = true;
+          } else if (ch.k.startsWith('lab:')) {
+            const [, n, id] = ch.k.split(':'); touched.add(Number(n));
+            const arr = (labs[n] || []).filter((e) => String(e.id) !== id);
+            if (!ch.del && ch.v) arr.push(ch.v);
+            if (arr.length) labs[n] = arr; else delete labs[n];
+            opsCh = true;
           } else if (ch.k.startsWith('lg:')) {
             const [, n, id] = ch.k.split(':'); touched.add(Number(n));
             const arr = (log[n] || []).filter((e) => String(e.id) !== id);
@@ -1936,6 +2051,7 @@
         }
         try { localStorage.setItem(LS_KEY, JSON.stringify(overrides)); localStorage.setItem(LS_LOG, JSON.stringify(log)); localStorage.setItem(LS_CROPS, JSON.stringify(customCrops)); } catch (e) { /* full */ }
         if (finChanged) { saveFin(); mergeFin(); }
+        if (opsCh) { try { localStorage.setItem(LS_OPS, JSON.stringify(ops)); localStorage.setItem(LS_LABS, JSON.stringify(labs)); } catch (e) { /* full */ } renderOps(); }
         if (scoutChanged) { try { localStorage.setItem(LS_SCOUT, JSON.stringify(scout)); } catch (e) { /* full */ } }
         renderLegend(); renderMap(); renderRows(); renderSeason(); renderAlerts(); renderOrders(); renderFin();
         const busyEditing = editing || (callout.contains(document.activeElement) && document.activeElement !== callout);

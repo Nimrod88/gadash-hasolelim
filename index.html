@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="גד״ש נטופה">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <main class="card">
@@ -31,6 +31,7 @@
     <button type="button" data-tab="home" aria-current="true">חלקות</button>
     <button type="button" data-tab="fin">כספים</button>
     <button type="button" data-tab="ord">הזמנות</button>
+    <button type="button" data-tab="ops">תפעול</button>
     <button type="button" data-tab="data">נתונים</button>
   </nav>
 
@@ -108,6 +109,11 @@
     <p class="caption">הסכום מתחלק בין החלקות שנבחרו לפי דונם, ונכנס לרווח והפסד של כל חלקה וגידול. הנתונים נשמרים בענן המוגן ונראים רק אחרי כניסה. בלי כניסה הם נשמרים במכשיר הזה בלבד.</p>
   </section>
 
+  <section id="opsSec" data-tab="ops">
+    <h2 class="group">תפעול</h2>
+    <div id="opsBody"></div>
+  </section>
+
   <section id="ordersSec" data-tab="ord">
     <h2 class="group">הזמנות עבודה</h2>
     <details class="acc" id="ordNewAcc">
@@ -152,11 +158,11 @@
 
   <footer class="closing">מקור הגבולות והנתונים: שכבת החלקות החקלאיות של משרד החקלאות וביטחון המזון, ישוב "הסוללים", נשלף ב-27.11.2026. רקע לווייני: Esri World Imagery. הנתונים מעורבים ומתעדכנים לכל חלקה בנפרד, ואינם ראיה לזכויות בקרקע.</footer>
 </main>
-<script src="parcels.js?v=23"></script>
+<script src="parcels.js?v=24"></script>
 <div class="sync-sheet" id="syncSheet" hidden></div>
-<script src="sync-config.js?v=23"></script>
-<script src="sync.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="sync-config.js?v=24"></script>
+<script src="sync.js?v=24"></script>
+<script src="app.js?v=24"></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });</script>
 </body>
 </html>
