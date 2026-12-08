@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="גד״ש נטופה">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <main class="card">
@@ -56,6 +56,7 @@
 
   <section data-tab="home">
     <h2 class="group">כל החלקות, מהגדולה לקטנה</h2>
+    <input type="search" id="rowSearch" class="rowsearch" placeholder="חיפוש לפי מספר חלקה, שם או גידול" aria-label="חיפוש חלקה">
     <table class="rows">
       <tbody id="rows"></tbody>
     </table>
@@ -130,12 +131,12 @@
       </div>
     </details>
     <div id="ordList"></div>
-    <p class="caption">ההזמנות נשמרות באפליקציה בלבד ולא נשלחות לאף אחד. כשמסמנים "בוצע" אפשר להזין עלות, והעבודה נרשמת ביומן של כל חלקה (כולל עלות, שנכנסת לרווחיות).</p>
+    <p class="caption">ההזמנות נשמרות באפליקציה ולא נשלחות אוטומטית. מכרטיס ההזמנה אפשר ללחוץ "שלח בוואטסאפ" ולשלוח לקבלן הודעה מוכנה. כשמסמנים "בוצע" אפשר להזין עלות, והעבודה נרשמת ביומן של כל חלקה (כולל עלות, שנכנסת לרווחיות).</p>
   </section>
 
   <section class="data-tools" data-tab="data">
     <h2 class="group">הנתונים שלי</h2>
-    <p class="caption">עריכות (שמות חלקות, גידולים, תאריכים) ויומן הגידול נשמרים על המכשיר הזה בלבד. כדאי לייצא מדי פעם כגיבוי, ואפשר לייבא במכשיר אחר.</p>
+    <p class="caption">עריכות (שמות חלקות, גידולים, תאריכים) ויומן הגידול נשמרים על המכשיר, וכשמחוברים לענן (כפתור ☁ למעלה) מסונכרנים אליו אוטומטית. בלי התחברות הם נשארים במכשיר הזה בלבד. כדאי לייצא מדי פעם כגיבוי (כולל חשבוניות ותעודות שקילה), ואפשר לייבא במכשיר אחר.</p>
     <details class="acc" id="bulkAcc">
       <summary>שיוך גידולים 2027 בבת אחת</summary>
       <p class="hint">שורה לכל חלקה: מספר חלקה ואז שם הגידול. למשל:<br>2 חיטה תחמיץ<br>3 בקיה<br>5: תירס</p>
@@ -151,11 +152,11 @@
 
   <footer class="closing">מקור הגבולות והנתונים: שכבת החלקות החקלאיות של משרד החקלאות וביטחון המזון, ישוב "הסוללים", נשלף ב-27.11.2026. רקע לווייני: Esri World Imagery. הנתונים מעורבים ומתעדכנים לכל חלקה בנפרד, ואינם ראיה לזכויות בקרקע.</footer>
 </main>
-<script src="parcels.js?v=20"></script>
+<script src="parcels.js?v=21"></script>
 <div class="sync-sheet" id="syncSheet" hidden></div>
-<script src="sync-config.js?v=20"></script>
-<script src="sync.js?v=20"></script>
-<script src="app.js?v=20"></script>
+<script src="sync-config.js?v=21"></script>
+<script src="sync.js?v=21"></script>
+<script src="app.js?v=21"></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });</script>
 </body>
 </html>

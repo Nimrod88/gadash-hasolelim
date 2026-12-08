@@ -154,7 +154,12 @@ def main():
                 del h[:-HIST_KEEP]
             ok += 1
         else:
-            out['parcels'][n] = {'ndvi': None, 'date': None, 'samples': 0}
+            # אין תצלום נקי בחלון: משאירים את המדידה הנקייה האחרונה מההיסטוריה (עם התאריך האמיתי שלה)
+            h = hist.get(n) or []
+            if h and h[-1].get('v') is not None:
+                out['parcels'][n] = {'ndvi': h[-1]['v'], 'date': h[-1]['d'], 'samples': 0, 'stale': True}
+            else:
+                out['parcels'][n] = {'ndvi': None, 'date': None, 'samples': 0}
         time.sleep(2.0)
 
     json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))

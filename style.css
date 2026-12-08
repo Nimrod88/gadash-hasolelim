@@ -325,3 +325,5 @@ details.rm[open] > summary::before { content: '▾ '; }
 .fin-row .fr-amt { font-weight: 700; color: #2f5d3a; }
 .fin-row .fr-del { grid-column: 2; grid-row: 1; justify-self: end; }
 .fin-empty { color: #6b675f; font-size: 14px; padding: 8px 0; }
+.fld[hidden] { display: none; }
+.rowsearch { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1px solid #d8d2c4; border-radius: 8px; margin: 0 0 8px; background: #fff; }

@@ -91,7 +91,7 @@
   api.signedIn = () => !!auth;
   function backupOnce() {
     if (localStorage.getItem(LS_BACKUP)) return;
-    const b = {}; for (const k of ['gadash-overrides-v1', 'gadash-log-v1', 'gadash-crops-v1']) b[k] = localStorage.getItem(k);
+    const b = {}; for (const k of ['gadash-overrides-v1', 'gadash-log-v1', 'gadash-crops-v1', 'gadash-fin-cloud-v1']) b[k] = localStorage.getItem(k);
     wr(LS_BACKUP, { at: now(), data: b });
   }
   async function consumeHash() { // קישור קסם (אם נפתח בדפדפן)

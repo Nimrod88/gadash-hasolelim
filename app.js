@@ -233,7 +233,7 @@
           <input type="text" id="log-chem" placeholder="תכשיר / חומר פעיל">
           <input type="text" id="log-moa" placeholder="קבוצת מנגנון (HRAC / FRAC / IRAC), רשות" list="moalist">
           <datalist id="moalist"><option value="HRAC 1"><option value="HRAC 2"><option value="HRAC 4"><option value="HRAC 9"><option value="FRAC 3"><option value="FRAC 7"><option value="FRAC 11"><option value="IRAC 3A"><option value="IRAC 4A"></datalist>
-          <input type="number" id="log-phi" placeholder="PHI: ימי המתנה לקציר (רשות)" min="0" max="365" inputmode="numeric">
+          <input type="number" id="log-phi" placeholder="PHI: ימי המתנה ל${PERENNIAL_BRANCHES.includes(p.branch) ? 'קטיף' : 'קציר'} (רשות)" min="0" max="365" inputmode="numeric">
           <p class="hint moawarn" id="log-moawarn" hidden></p>
         </div>
         <input type="number" id="log-water" placeholder="כמות (מ&quot;ק), רשות" min="0" step="any" inputmode="decimal" hidden>
@@ -1122,7 +1122,7 @@
         ${protocolBlock(p)}
         ${shahamBlock(p)}
         ${expenseBlock(p)}
-        <details class="acc" id="phAcc"${ov.sowing || ov.pheno ? '' : ''}><summary>זריעה ושלב פנולוגי</summary>
+        <details class="acc" id="phAcc"${ov.sowing || ov.pheno ? '' : ''}><summary>${perennial ? 'שלב פנולוגי' : 'זריעה ושלב פנולוגי'}</summary>
           ${perennial ? '' : `<div class="phgrid"><label>תאריך זריעה <input type="date" id="ph-sow" value="${esc(ov.sowing || '')}"></label>
           <label>תאריך השקיית הנבטה <input type="date" id="ph-germ" value="${esc(ov.germination || '')}"></label>
           <label>תאריך הצצה <input type="date" id="ph-eme" value="${esc(ov.emergence || '')}"></label></div>
@@ -1169,7 +1169,7 @@
         document.getElementById('cfAddName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doAddCrop(); } });
       }
       const ordFor = document.getElementById('ordForParcel');
-      if (ordFor) ordFor.addEventListener('click', () => { const a = document.getElementById('ordNewAcc'); a.open = true; setOrdSel([p.n]); a.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => document.getElementById('ordType').focus(), 400); });
+      if (ordFor) ordFor.addEventListener('click', () => { showTab('ord', false); const a = document.getElementById('ordNewAcc'); a.open = true; setOrdSel([p.n]); a.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => document.getElementById('ordType').focus(), 400); });
       const rotUndo = document.getElementById('rotUndo');
       if (rotUndo) rotUndo.addEventListener('click', () => {
         const o = overrides[p.n] = overrides[p.n] || {};
@@ -1243,7 +1243,7 @@
         <div class="rotwarn" id="f-rot" hidden></div>
         <label class="fld">ענף
           <select id="f-branch">${BRANCHES.map((b) => `<option value="${esc(b)}" ${b === br ? 'selected' : ''}>${esc(BRANCH_LABEL[b])}</option>`).join('')}</select></label>
-        ${CUSTOM_FIELDS.map((f) => `<label class="fld">${esc(f.label)}
+        ${CUSTOM_FIELDS.map((f) => `<label class="fld" data-sow="${['sowing', 'germination', 'emergence'].includes(f.key) ? 1 : 0}">${esc(f.label)}
           <input type="${f.type}" id="f-${f.key}" value="${esc((o && o[f.key]) || '')}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}></label>`).join('')}
         <h3>היסטוריית גידולים</h3>
         <table class="hist edit"><tbody id="histBody">${histRows}</tbody></table>
@@ -1252,6 +1252,8 @@
           <button type="button" class="btn primary" id="saveBtn">שמור</button>
           <button type="button" class="btn" id="cancelBtn">בטל</button>
         </div>`;
+      const applyPer = () => { const per = PERENNIAL_BRANCHES.includes(document.getElementById('f-branch').value); callout.querySelectorAll('label[data-sow="1"]').forEach((l) => { l.hidden = per; }); };
+      document.getElementById('f-branch').addEventListener('change', applyPer); applyPer();
       const body = document.getElementById('histBody');
       document.getElementById('histAdd').addEventListener('click', () => {
         const tr = document.createElement('tr');
@@ -1271,6 +1273,9 @@
           crop: tr.querySelector('.h-crop').value.trim(),
         })).filter((h) => h.crop);
         const entry = {};
+        const prevOv = overrides[p.n] || {};
+        const MANAGED = new Set(['name', 'crop', 'cropSrc', 'branch', 'history', 'phenoAt', ...CUSTOM_FIELDS.map((f) => f.key)]);
+        for (const k of Object.keys(prevOv)) if (!MANAGED.has(k)) entry[k] = prevOv[k]; // למשל water (בעל), לא נמחק בשמירה
         if (name) entry.name = name;
         if (cropV && cropV !== p.crop) {
           entry.crop = cropV;
@@ -1283,10 +1288,12 @@
           if (v) entry[f.key] = v;
         }
         entry.history = history;
+        if (entry.pheno) entry.phenoAt = prevOv.pheno === entry.pheno && prevOv.phenoAt ? prevOv.phenoAt : Date.now();
         if (Object.keys(entry).length) overrides[p.n] = entry; else delete overrides[p.n];
         saveOverrides();
         editing = false;
         renderLegend(); renderMap(); renderCallout(); renderRows();
+        try { renderSeason(); renderOrdPicker(); renderFinPicker(); renderAlerts(); } catch (e) { /* not ready */ }
       });
     }
   }
@@ -1296,13 +1303,14 @@
       const nm = getName(p);
       return `<tr data-n="${p.n}"><td class="num">${p.n}</td><td>${getCrop27(p) ? esc(getCrop27(p)) : '<span class="unc">טרם שויך</span>'}${nm ? `<span class="rname">${esc(nm)}</span>` : ''}</td><td>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</td><td class="area">${fmt(p.dunam)} דונם</td></tr>`;
     }).join('');
+    try { const q = document.getElementById('rowSearch'); if (q && q.value) q.dispatchEvent(new Event('input')); } catch (e) { /* ignore */ }
   }
 
   function zoom(f, cx, cy) {
     cx = cx === undefined ? view.x + view.w / 2 : cx;
     cy = cy === undefined ? view.y + view.h / 2 : cy;
     const w = Math.min(Math.max(view.w * f, MINW), FULL.w), h = w * (FULL.h / FULL.w);
-    view = { x: cx - ((cx - view.x) / view.w) * w, y: cy - ((cy - view.y) / view.h) * w, w, h };
+    view = { x: cx - ((cx - view.x) / view.w) * w, y: cy - ((cy - view.y) / view.h) * h, w, h };
     renderMap();
   }
 
@@ -1315,11 +1323,11 @@
   fsBtn.addEventListener('click', () => {
     if (isFs()) {
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      mapWrap.classList.remove('fs-fallback');
+      mapWrap.classList.remove('fs-fallback'); setFsBtn();
     } else if (mapWrap.requestFullscreen) {
-      mapWrap.requestFullscreen().catch(() => mapWrap.classList.add('fs-fallback'));
+      mapWrap.requestFullscreen().catch(() => { mapWrap.classList.add('fs-fallback'); setFsBtn(); });
     } else {
-      mapWrap.classList.add('fs-fallback');
+      mapWrap.classList.add('fs-fallback'); setFsBtn();
     }
   });
   document.addEventListener('fullscreenchange', setFsBtn);
@@ -1327,7 +1335,7 @@
 
   // ---- export / import overrides ----
   document.getElementById('exportBtn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: 2, overrides, log, crops: customCrops }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: 3, overrides, log, crops: customCrops, fin: cloudFin }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'gadash-hasolelim-edits.json';
@@ -1344,10 +1352,10 @@
       try {
         const data = JSON.parse(r.result);
         if (data && typeof data === 'object' && !Array.isArray(data)) {
-          const ov = data.version === 2 ? (data.overrides || {}) : data; // v1 files are bare overrides
+          const ov = data.version >= 2 ? (data.overrides || {}) : data; // v1 files are bare overrides
           Object.keys(overrides).forEach((k) => delete overrides[k]);
           Object.assign(overrides, ov);
-          if (data.version === 2 && data.log && typeof data.log === 'object') {
+          if (data.version >= 2 && data.log && typeof data.log === 'object') {
             Object.keys(log).forEach((k) => delete log[k]);
             Object.assign(log, data.log);
             saveLog();
@@ -1359,8 +1367,13 @@
             }
             saveCrops();
           }
+          if (data.fin && typeof data.fin === 'object') { // חשבוניות ותעודות שקילה: מיזוג, בלי למחוק מה שקיים
+            for (const kind of ['exp', 'inc']) { const src = data.fin[kind]; if (src && typeof src === 'object') for (const id of Object.keys(src)) if (src[id] && typeof src[id] === 'object') cloudFin[kind][id] = src[id]; }
+            saveFin(); mergeFin();
+            if (window.GadashSync) window.GadashSync.touch();
+          }
           saveOverrides();
-          renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason();
+          renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason(); renderOrders(); renderFin(); renderAlerts();
           alert('הנתונים יובאו בהצלחה');
         } else { alert('קובץ לא תקין'); }
       } catch (e) { alert('קובץ לא תקין'); }
@@ -1553,7 +1566,8 @@
 
   function renderFact() {
     let t = `${parcels.length} חלקות, כ-${Math.round(total).toLocaleString('he-IL')} דונם`;
-    if (ndviData && ndviData.updated) t += ` · NDVI מ־${dateIL(new Date(ndviData.updated))}`;
+    const nd = ndviData && ndviData.parcels ? Object.values(ndviData.parcels).filter((x) => x && x.ndvi != null && x.date).map((x) => x.date).sort() : [];
+    if (nd.length) t += ` · NDVI מ־${dateIL(new Date(nd[nd.length - 1] + 'T00:00:00'))}`;
     document.getElementById('fact').textContent = t;
   }
   // שיוך גידולים 2027 בבת אחת: "12 תירס" / "12: בקיה" בשורה
@@ -1603,6 +1617,14 @@
   renderOrders();
   renderLegend(); renderMap(); renderRows(); renderAlerts();
 
+  // ---- חיפוש מהיר בטבלת החלקות ----
+  (function initSearch() {
+    const q = document.getElementById('rowSearch'); if (!q) return;
+    q.addEventListener('input', () => {
+      const t = q.value.trim().toLowerCase();
+      rows.querySelectorAll('tr').forEach((tr) => { tr.hidden = !!t && !tr.innerText.toLowerCase().includes(t); });
+    });
+  })();
   // ---- טאבים ----
   let curTab = 'home';
   function showTab(t, scroll) {
@@ -1735,7 +1757,7 @@
         }
         try { localStorage.setItem(LS_KEY, JSON.stringify(overrides)); localStorage.setItem(LS_LOG, JSON.stringify(log)); localStorage.setItem(LS_CROPS, JSON.stringify(customCrops)); } catch (e) { /* full */ }
         if (finChanged) { saveFin(); mergeFin(); }
-        renderLegend(); renderMap(); renderRows(); renderSeason(); renderAlerts();
+        renderLegend(); renderMap(); renderRows(); renderSeason(); renderAlerts(); renderOrders(); renderFin();
         const busyEditing = editing || (callout.contains(document.activeElement) && document.activeElement !== callout);
         if (sel && touched.has(sel) && !busyEditing) renderCallout();
       },

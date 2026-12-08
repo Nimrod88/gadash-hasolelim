@@ -1,11 +1,14 @@
 // Service worker: מטמון אריחי התצלום (cache-first) + מעטפת האפליקציה (רשת קודם, גיבוי מהמטמון).
 const TILE_CACHE = 'gadash-tiles-v1';
-const SHELL_CACHE = 'gadash-shell-v20';
+const SHELL_CACHE = 'gadash-shell-v21';
 const MAX_TILES = 1500;
 const isTile = (u) => /(^|\.)arcgis(online)?\.com$/.test(u.hostname) && /\/tile\//.test(u.pathname);
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k.startsWith('gadash-shell-') && k !== SHELL_CACHE) await caches.delete(k);
+  await self.clients.claim();
+})()));
 
 async function trim(cache) {
   const keys = await cache.keys();
