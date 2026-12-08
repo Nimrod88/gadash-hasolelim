@@ -368,3 +368,13 @@ a.btn { text-decoration: none; }
 .ops-bar i { display: block; height: 100%; background: #2f5d3a; }
 .ops-bar i.warn { background: #e8a317; }
 .ops-bar i.crit { background: #c0392b; }
+
+.subrow td { font-size: 13px; color: #555; background: #faf8f3; border-top: 0; }
+.subrow .num { padding-inline-start: 14px; }
+.split-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border: 1px solid #d8d2c4; border-radius: 8px; padding: 8px; margin: 0 0 8px; background: #fff; }
+.split-row b { grid-column: 1 / -1; }
+.split-row label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
+.split-row input { min-height: 36px; font: inherit; }
+.split-row .btn { grid-column: 1 / -1; justify-content: center; }
+.split-warn { color: #c0392b; font-weight: 600; }
+.hint.ok { color: #2f5d3a; }

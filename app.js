@@ -10,6 +10,7 @@
   // Stage-2 note: 'emergence' + 'pheno' should feed NDVI alert logic
   // (low NDVI is expected before emergence / at sowing).
   const CUSTOM_FIELDS = [
+    { key: 'variety', label: 'זן', type: 'text' },
     { key: 'sowing', label: 'תאריך זריעה', type: 'date' },
     { key: 'germination', label: 'תאריך השקיית הנבטה', type: 'date' },
     { key: 'emergence', label: 'תאריך הצצה', type: 'date' },
@@ -170,10 +171,13 @@
       const s = logSums(p.n);
       if (!logOf(p.n).length && !s.cost && !s.income) continue;
       any = true;
-      const c = getCrop27(p) || UNASSIGNED;
-      const g = byCrop[c] = byCrop[c] || { n: 0, dunam: 0, cost: 0, income: 0, tons: 0, byCat: {} };
-      g.n++; g.dunam += p.dunam; g.cost += s.cost; g.income += s.income; g.tons += s.tons;
-      for (const i of ledger(p.n).costItems) g.byCat[i.cat] = (g.byCat[i.cat] || 0) + i.v;
+      const led = ledger(p.n);
+      for (const sh of cropShares(p)) { // חלקה מפוצלת: דונם לפי גידול כל תת-חלקה, עלות והכנסה יחסית לדונם
+        const c = sh.crop || UNASSIGNED;
+        const g = byCrop[c] = byCrop[c] || { n: 0, dunam: 0, cost: 0, income: 0, tons: 0, byCat: {} };
+        g.n++; g.dunam += sh.dunam; g.cost += s.cost * sh.f; g.income += s.income * sh.f; g.tons += s.tons * sh.f;
+        for (const i of led.costItems) g.byCat[i.cat] = (g.byCat[i.cat] || 0) + i.v * sh.f;
+      }
     }
     return { byCrop, any };
   }
@@ -608,6 +612,54 @@
       const b = ev.target.closest('button'); if (!b) return;
       if (b.id === 'labAdd') { const date = document.getElementById('labDate').value; if (!date) return; labsOf(p.n).push({ id: Date.now(), date, type: document.getElementById('labType').value, note: document.getElementById('labNote').value.trim() }); saveLabs(); renderCallout(); const a = document.getElementById('labAcc'); if (a) a.open = true; }
       else if (b.dataset.act === 'lab-del') { const id = b.closest('.sc-item').dataset.id; labs[p.n] = labsOf(p.n).filter((e) => String(e.id) !== id); if (!labs[p.n].length) delete labs[p.n]; saveLabs(); renderCallout(); const a = document.getElementById('labAcc'); if (a) a.open = true; }
+    });
+  }
+
+  // ---- תתי-חלקות / כמה זנים (ov[n].splits = [{id,label,dunam,crop,variety}]) ----
+  const subsOf = (p) => { const o = overrides[p.n]; return o && Array.isArray(o.splits) ? o.splits.filter((s) => s && s.id) : []; };
+  const subTag = (p, s, i) => `${p.n}${s.label || ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח'][i] || i + 1}`;
+  // פילוח דונם לפי גידול: כל תת-חלקה לפי הגידול שלה; מה שלא פוצל נשאר בגידול הראשי
+  function cropShares(p) {
+    const main = getCrop27(p), subs = subsOf(p);
+    if (!subs.length) return [{ crop: main, dunam: p.dunam, f: 1 }];
+    const out = []; let used = 0;
+    for (const s of subs) { const d = Number(s.dunam) || 0; used += d; out.push({ crop: (s.crop && s.crop.trim()) || main, dunam: d }); }
+    if (p.dunam - used > 0.5) out.push({ crop: main, dunam: p.dunam - used });
+    const tot = out.reduce((t, x) => t + x.dunam, 0) || 1;
+    return out.map((x) => ({ ...x, f: x.dunam / tot }));
+  }
+  function renderSplitSection(p) {
+    const subs = subsOf(p), sum = subs.reduce((t, s) => t + (Number(s.dunam) || 0), 0);
+    const diff = Math.round((sum - p.dunam) * 10) / 10;
+    const ind = !subs.length ? '' : Math.abs(diff) < 0.5 ? `<p class="hint ok">הסכום תואם: ${fmt(sum)} דונם.</p>` : `<p class="hint split-warn">סכום התתי-חלקות ${fmt(sum)} דונם, שטח החלקה ${fmt(p.dunam)} (${diff > 0 ? 'עודף' : 'חסר'} ${fmt(Math.abs(diff))} דונם).${diff < 0 ? ' היתרה נספרת בגידול הראשי.' : ''}</p>`;
+    return `<details class="acc" id="splitAcc"><summary>תתי-חלקות וזנים${subs.length ? ` (${subs.length})` : ''}</summary>
+      ${subs.map((s, i) => `<div class="split-row" data-id="${esc(s.id)}"><b>${esc(subTag(p, s, i))}</b>
+        <label>שם<input type="text" data-f="label" value="${esc(s.label || '')}" placeholder="א'"></label>
+        <label>דונם<input type="number" data-f="dunam" inputmode="decimal" value="${esc(s.dunam ?? '')}"></label>
+        <label>גידול<input type="text" data-f="crop" list="planlist" value="${esc(s.crop || '')}" placeholder="${esc(getCrop27(p) || '')}"></label>
+        <label>זן<input type="text" data-f="variety" value="${esc(s.variety || '')}"></label>
+        <button type="button" class="btn small danger" data-act="split-del">מחק</button></div>`).join('')}
+      ${ind}
+      <button type="button" class="btn small" id="splitAdd">+ חלק לתתי-חלקות / זנים</button>
+      <datalist id="planlist">${cropPool().map((c) => `<option value="${esc(c)}">`).join('')}</datalist></details>`;
+  }
+  function wireSplit(p) {
+    const acc = document.getElementById('splitAcc'); if (!acc) return;
+    const save = (arr, rerender) => { const o = overrides[p.n] = overrides[p.n] || {}; if (arr.length) o.splits = arr; else delete o.splits; if (!Object.keys(o).length) delete overrides[p.n]; saveOverrides(); if (rerender) { renderCallout(); const a = document.getElementById('splitAcc'); if (a) a.open = true; } renderRows(); try { renderSeason(); } catch (e) { /* not ready */ } };
+    acc.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button'); if (!b) return;
+      const subs = subsOf(p).map((s) => ({ ...s }));
+      if (b.id === 'splitAdd') {
+        const left = Math.max(0, Math.round((p.dunam - subs.reduce((t, s) => t + (Number(s.dunam) || 0), 0)) * 10) / 10);
+        subs.push({ id: String(Date.now()), label: ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח'][subs.length] || String(subs.length + 1), dunam: subs.length ? left : '', crop: '', variety: '' });
+        save(subs, true);
+      } else if (b.dataset.act === 'split-del') { const id = b.closest('.split-row').dataset.id; save(subs.filter((s) => s.id !== id), true); }
+    });
+    acc.addEventListener('change', (ev) => {
+      const i = ev.target.closest('input[data-f]'); if (!i) return;
+      const id = i.closest('.split-row').dataset.id, f = i.dataset.f;
+      const subs = subsOf(p).map((s) => (s.id === id ? { ...s, [f]: f === 'dunam' ? (numOr(i.value) ?? '') : i.value.trim() } : { ...s }));
+      save(subs, true);
     });
   }
 
@@ -1367,7 +1419,7 @@
           <button type="button" class="btn" id="editBtn">${SVG_EDIT} עריכה</button>
         </div>
         ${crop27
-          ? `<p class="id-crop">גידול נוכחי: <strong>${esc(crop27)}</strong></p>`
+          ? `<p class="id-crop">גידול נוכחי: <strong>${esc(crop27)}</strong>${ov.variety ? ` · זן: <strong>${esc(ov.variety)}</strong>` : ''}</p>`
           : '<p class="id-crop">גידול 2027: <strong class="unc">טרם שויך</strong></p>'}
         <p class="actrow">${navRow(p)} <button type="button" class="btn small" id="repBtn">${SVG_PRINT} דוח ריסוסים להדפסה / PDF</button></p>
         ${agroBlock(p)}
@@ -1380,7 +1432,6 @@
         ${shahamBlock(p)}
         ${expenseBlock(p)}
         <details class="acc" id="phAcc"${ov.sowing || ov.pheno ? '' : ''}><summary>${perennial ? 'שלב פנולוגי' : 'זריעה ושלב פנולוגי'}</summary>
-          <div class="phgrid"><label>זן <input type="text" id="ph-var" value="${esc(ov.variety || '')}" placeholder="למשל: ..."></label></div>
           ${perennial ? '' : `<div class="phgrid"><label>תאריך זריעה <input type="date" id="ph-sow" value="${esc(ov.sowing || '')}"></label>
           <label>תאריך השקיית הנבטה <input type="date" id="ph-germ" value="${esc(ov.germination || '')}"></label>
           <label>תאריך הצצה <input type="date" id="ph-eme" value="${esc(ov.emergence || '')}"></label></div>
@@ -1390,6 +1441,7 @@
         </details>
         ${renderLogSection(p)}
         ${renderScoutSection(p)}
+        ${renderSplitSection(p)}
         ${renderLabSection(p)}
         <details class="acc"><summary>תאריכים והיסטוריית גידולים</summary>
           ${dateItems.length ? `<dl>${dateItems.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
@@ -1403,12 +1455,12 @@
       document.getElementById('repBtn').addEventListener('click', () => showSprayReport(p));
       wireScout(p);
       wireLab(p);
+      wireSplit(p);
       callout.querySelectorAll('.cfchip[data-crop]').forEach((btn) => btn.addEventListener('click', () => {
         assignCrop(p, btn.dataset.crop, 'plan27');
         renderCallout(); renderRows(); renderSeason();
       }));
       const phSave = (k, v) => { const o = overrides[p.n] = overrides[p.n] || {}; if (v) o[k] = v; else delete o[k]; if (k === 'pheno') o.phenoAt = Date.now(); saveOverrides(); };
-      document.getElementById('ph-var').addEventListener('change', (e) => { phSave('variety', e.target.value.trim()); renderCallout(); document.getElementById('phAcc').open = true; });
       if (document.getElementById('ph-sow')) document.getElementById('ph-sow').addEventListener('change', (e) => { phSave('sowing', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
       if (document.getElementById('ph-germ')) document.getElementById('ph-germ').addEventListener('change', (e) => { phSave('germination', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
       if (document.getElementById('ph-eme')) document.getElementById('ph-eme').addEventListener('change', (e) => { phSave('emergence', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
@@ -1565,7 +1617,8 @@
   function renderRows() {
     rows.innerHTML = parcels.map((p) => {
       const nm = getName(p);
-      return `<tr data-n="${p.n}"><td class="num">${p.n}</td><td>${getCrop27(p) ? esc(getCrop27(p)) : '<span class="unc">טרם שויך</span>'}${nm ? `<span class="rname">${esc(nm)}</span>` : ''}</td><td>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</td><td class="area">${fmt(p.dunam)} דונם</td></tr>`;
+      return `<tr data-n="${p.n}"><td class="num">${p.n}</td><td>${getCrop27(p) ? esc(getCrop27(p)) : '<span class="unc">טרם שויך</span>'}${nm ? `<span class="rname">${esc(nm)}</span>` : ''}${(overrides[p.n] && overrides[p.n].variety) ? `<span class="rname">זן: ${esc(overrides[p.n].variety)}</span>` : ''}</td><td>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</td><td class="area">${fmt(p.dunam)} דונם</td></tr>`
+        + subsOf(p).map((s, i) => `<tr class="subrow" data-n="${p.n}"><td class="num">${esc(subTag(p, s, i))}</td><td>${esc((s.crop && s.crop.trim()) || getCrop27(p) || 'טרם שויך')}${s.variety ? `<span class="rname">זן: ${esc(s.variety)}</span>` : ''}</td><td></td><td class="area">${fmt(Number(s.dunam) || 0)} דונם</td></tr>`).join('');
     }).join('');
     try { const q = document.getElementById('rowSearch'); if (q && q.value) q.dispatchEvent(new Event('input')); } catch (e) { /* ignore */ }
   }
@@ -1788,8 +1841,7 @@
       // שיוך נוכחי של חלקות מול התוכנית (דונם)
       const assigned = {};
       for (const p of parcels) {
-        const pc = planFor(getCrop27(p));
-        if (pc) assigned[pc.crop] = (assigned[pc.crop] || 0) + p.dunam;
+        for (const sh of cropShares(p)) { const pc = planFor(sh.crop); if (pc) assigned[pc.crop] = (assigned[pc.crop] || 0) + sh.dunam; }
       }
       const recRows = PLAN_CHIPS.map((name) => {
         const pl = planFor(name);
@@ -1814,10 +1866,10 @@
   function csvCell(v) { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function exportLogCsv() {
     const lines = [];
-    lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa', 'תכשיר', 'קבוצת מנגנון', 'PHI (ימים)', 'שחרור עד', 'כמות מים (מ"ק)'].map(csvCell).join(','));
+    lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa', 'תכשיר', 'קבוצת מנגנון', 'PHI (ימים)', 'שחרור עד', 'כמות מים (מ"ק)', 'זן'].map(csvCell).join(','));
     for (const p of parcels)
       for (const e of logOf(p.n).slice().sort((a, b) => a.date.localeCompare(b.date)))
-        lines.push([p.n, getName(p), getCrop27(p) || UNASSIGNED, BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || '', e.chem || '', e.moa || '', e.phi || '', (Number(e.phi) > 0 && e.date) ? (() => { const r = new Date(e.date + 'T00:00:00'); r.setDate(r.getDate() + Number(e.phi)); return r.toLocaleDateString('en-CA'); })() : '', e.waterM3 || ''].map(csvCell).join(','));
+        lines.push([p.n, getName(p), getCrop27(p) || UNASSIGNED, BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || '', e.chem || '', e.moa || '', e.phi || '', (Number(e.phi) > 0 && e.date) ? (() => { const r = new Date(e.date + 'T00:00:00'); r.setDate(r.getDate() + Number(e.phi)); return r.toLocaleDateString('en-CA'); })() : '', e.waterM3 || '', (overrides[p.n] && overrides[p.n].variety) || ''].map(csvCell).join(','));
     lines.push('');
     lines.push(csvCell('סיכום לפי גידול - תוכנית מול ביצוע'));
     lines.push(['גידול', 'חלקות', 'דונם', 'הוצאות \u20aa', 'הכנסות \u20aa', 'רווח \u20aa', 'רווח לדונם \u20aa', 'צפי 2027 \u20aa/דונם', 'פער \u20aa/דונם'].join(','));
@@ -1827,6 +1879,15 @@
       const pl = planFor(c);
       const gap = pl ? Math.round(profit / g.dunam) - pl.profitDunam : '';
       lines.push([c, g.n, g.dunam.toFixed(1), g.cost, g.income, profit, Math.round(profit / g.dunam), pl ? pl.profitDunam : '', gap].join(','));
+    }
+    lines.push('');
+    lines.push(csvCell('חלקות, זנים ותתי-חלקות'));
+    lines.push(['חלקה', 'שם', 'גידול', 'זן', 'דונם', 'תת-חלקה', 'תת-גידול', 'תת-זן', 'תת-דונם'].map(csvCell).join(','));
+    for (const p of parcels) {
+      const o = overrides[p.n] || {}, subs = subsOf(p);
+      if (!o.variety && !subs.length && !getName(p)) continue;
+      lines.push([p.n, getName(p), getCrop27(p) || UNASSIGNED, o.variety || '', p.dunam, '', '', '', ''].map(csvCell).join(','));
+      subs.forEach((s, i) => lines.push([p.n, '', '', '', '', subTag(p, s, i), s.crop || '', s.variety || '', s.dunam ?? ''].map(csvCell).join(',')));
     }
     lines.push('');
     lines.push(csvCell('תוכנית 2027 (מקור: תכנית גד.ש 2027, 17.11.2026)'));
