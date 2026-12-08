@@ -209,7 +209,7 @@
     if (!m) return '';
     const prev = prevMoa(n, date);
     if (prev && normMoa(prev.moa) === m)
-      return `⚠️ אותה קבוצת מנגנון (${prev.moa}) כמו הריסוס האחרון (${dateIL(new Date(prev.date + 'T00:00:00'), true)}${prev.chem ? ', ' + prev.chem : ''}). כדאי להחליף קבוצה כדי למנוע עמידות.`;
+      return `שים לב: אותה קבוצת מנגנון (${prev.moa}) כמו הריסוס האחרון (${dateIL(new Date(prev.date + 'T00:00:00'), true)}${prev.chem ? ', ' + prev.chem : ''}). כדאי להחליף קבוצה כדי למנוע עמידות.`;
     return '';
   }
   let moaNotice = null; // {n, text}: אזהרה שמוצגת אחרי שמירה
@@ -369,6 +369,159 @@
   const total = parcels.reduce((s, p) => s + p.dunam, 0);
   const branches = BRANCHES.filter((b) => parcels.some((p) => p.branch === b));
 
+  // ---- ניווט לחלקה (Waze / Google Maps): מרכז החלקה מ-Web Mercator ל-WGS84, כמו scripts/ndvi.py ----
+  const EARTH_R = 6378137;
+  const llCache = {};
+  function polyPoints(d) { return (d.match(/-?\d+\.?\d*,-?\d+\.?\d*/g) || []).map((s) => s.split(',').map(Number)); }
+  function insidePoly(x, y, pts) {
+    let ins = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) ins = !ins;
+    }
+    return ins;
+  }
+  function parcelLL(p) {
+    if (llCache[p.n]) return llCache[p.n];
+    const pts = polyPoints(p.d);
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const f = pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+      a += f; cx += (pts[j][0] + pts[i][0]) * f; cy += (pts[j][1] + pts[i][1]) * f;
+    }
+    let sx, sy;
+    if (Math.abs(a) > 1e-6) { sx = cx / (3 * a); sy = cy / (3 * a); }
+    if (sx === undefined || !insidePoly(sx, sy, pts)) { const c = centers[p.n - 1]; sx = c.cx; sy = c.cy; }
+    const xm = sx + ORIGIN_X, ym = ORIGIN_Y_MAX - sy;
+    const lon = (xm / EARTH_R) * 180 / Math.PI, lat = Math.atan(Math.sinh(ym / EARTH_R)) * 180 / Math.PI;
+    return (llCache[p.n] = { lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 });
+  }
+  const wazeUrl = (p) => { const c = parcelLL(p); return `https://waze.com/ul?ll=${c.lat},${c.lon}&navigate=yes`; };
+  const gmapsUrl = (p) => { const c = parcelLL(p); return `https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lon}`; };
+  function stageLabel(st, p) {
+    if (st !== 'קציר' || !PERENNIAL_BRANCHES.includes(getBranch(p))) return st;
+    return /ענב|עינב|כרם/.test(getCrop27(p) || p.crop || '') ? 'בציר' : 'קטיף';
+  }
+  const SVG_NAV = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M14 2L2 7.2l5 1.8 1.8 5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  const SVG_CAM = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 5h2.5L6 3h4l1.5 2H14v8H2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="8.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+  const SVG_PIN = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.8 8 14 8 14z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="6.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+  const SVG_PRINT = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4.5 6V2h7v4M4.5 11.5h-2V6h11v5.5h-2M4.5 9.5h7V14h-7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  const SVG_EDIT = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.8 3l2.2 2.2-7.6 7.6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  const navRow = (p) => `<span class="navrow">${SVG_NAV} <a class="btn small" href="${wazeUrl(p)}" target="_blank" rel="noopener">Waze</a> <a class="btn small" href="${gmapsUrl(p)}" target="_blank" rel="noopener">Google Maps</a></span>`;
+
+  // ---- תצפיות שטח (Scouting): נשמר ב-localStorage + סנכרון (sc:<חלקה>:<מזהה>). תמונות: IndexedDB במכשיר בלבד ----
+  const LS_SCOUT = 'gadash-scout-v1';
+  let scout = {};
+  try { const c = JSON.parse(localStorage.getItem(LS_SCOUT)); if (c && typeof c === 'object' && !Array.isArray(c)) scout = c; } catch (e) { /* none */ }
+  const SC_CATS = ['עשבים', 'מזיקים ומחלות', 'נזילה והשקיה', 'ניקוז וקרקע', 'וירוס בכרם', 'אחר'];
+  function saveScout() { try { localStorage.setItem(LS_SCOUT, JSON.stringify(scout)); } catch (e) { /* full */ } if (window.GadashSync) window.GadashSync.touch(); }
+  const scoutOf = (n) => scout[n] || [];
+  const hasOpenScout = (n) => scoutOf(n).some((o) => !o.done);
+  // תמונות: דחיסה בדפדפן (רוחב מקס׳ 800, JPEG 0.65) ושמירה ב-IndexedDB
+  let photoDb = null;
+  function photoOpen() {
+    if (photoDb) return photoDb;
+    photoDb = new Promise((res, rej) => {
+      try { const r = indexedDB.open('gadash-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); }
+    });
+    return photoDb;
+  }
+  const photoTx = (mode, fn) => photoOpen().then((db) => new Promise((res, rej) => { const t = db.transaction('p', mode); const rq = fn(t.objectStore('p')); t.oncomplete = () => res(rq && rq.result); t.onerror = () => rej(t.error); }));
+  const photoPut = (id, data) => photoTx('readwrite', (s) => s.put(data, String(id)));
+  const photoGet = (id) => photoTx('readonly', (s) => s.get(String(id)));
+  const photoDel = (id) => photoTx('readwrite', (s) => s.delete(String(id)));
+  function compressImage(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 800 / img.width), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.65));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); };
+      img.src = url;
+    });
+  }
+  function renderScoutSection(p) {
+    const list = scoutOf(p.n).slice().sort((a, b) => (!!a.done - !!b.done) || b.date.localeCompare(a.date) || b.id - a.id);
+    const open = list.filter((o) => !o.done).length;
+    return `<details class="acc" id="scAcc"${open ? ' open' : ''}><summary>תצפיות שטח${list.length ? ` (${open ? open + ' פתוחות' : list.length}` + ')' : ''}</summary>
+      <details class="acc sc-new"><summary>+ תצפית חדשה</summary>
+        <div class="ord-form">
+          <label class="ord-lbl">תאריך <input type="date" id="sc-date" value="${todayStr()}"></label>
+          <select id="sc-cat">${SC_CATS.map((c) => `<option>${esc(c)}</option>`).join('')}</select>
+          <input type="text" id="sc-note" placeholder="הערה קצרה">
+          <div class="sc-btns"><button type="button" class="btn small" id="sc-gps">${SVG_PIN} שמור מיקום נוכחי</button><span class="hint" id="sc-gpsout"></span></div>
+          <div class="sc-btns"><label class="btn small sc-photo">${SVG_CAM} צלם / בחר תמונה<input type="file" accept="image/*" capture="environment" id="sc-file" hidden></label><span class="hint" id="sc-fileout"></span></div>
+          <button type="button" class="btn primary" id="sc-add">שמור תצפית</button>
+          <p class="hint" id="sc-msg"></p>
+        </div>
+      </details>
+      <div class="sc-list">${list.length ? list.map((o) => `<div class="sc-item${o.done ? ' done' : ''}" data-id="${o.id}">
+        <div class="sc-head"><b>${esc(o.cat)}</b> <span class="mp-muted">${esc(isoIL(o.date))}${o.done ? ' · טופל' + (o.doneAt ? ' ' + esc(isoIL(o.doneAt)) : '') : ''}</span></div>
+        ${o.note ? `<div>${esc(o.note)}</div>` : ''}
+        ${o.gps ? `<div class="mp-muted">${SVG_PIN} <a href="https://www.google.com/maps?q=${o.gps.lat},${o.gps.lon}" target="_blank" rel="noopener">מיקום (דיוק ${Math.round(o.gps.acc || 0)} מ׳)</a></div>` : ''}
+        ${o.photo ? `<img class="sc-img" data-pid="${o.id}" alt="תמונת תצפית" hidden>` : ''}
+        <div class="sc-act"><button type="button" class="btn small" data-act="${o.done ? 'reopen' : 'done'}">${o.done ? 'פתח מחדש' : 'סמן כטופל'}</button><button type="button" class="log-del" data-act="del" aria-label="מחק">${SVG_X}</button></div></div>`).join('') : '<p class="hint">אין תצפיות. לחץ על "+ תצפית חדשה".</p>'}</div>
+      <p class="hint">התמונות נשמרות במכשיר הזה בלבד (קטנות, עד 800 פיקסלים). שאר פרטי התצפית מסונכרנים לענן כשמחוברים.</p></details>`;
+  }
+  function wireScout(p) {
+    const acc = callout.querySelector('#scAcc'); if (!acc) return;
+    let gps = null, photoData = null;
+    const $s = (i) => callout.querySelector('#' + i);
+    // תמונות קיימות
+    acc.querySelectorAll('.sc-img').forEach((im) => photoGet(im.dataset.pid).then((d) => { if (d) { im.src = d; im.hidden = false; } }).catch(() => {}));
+    acc.querySelectorAll('.sc-img').forEach((im) => im.addEventListener('click', () => { const v = document.createElement('div'); v.className = 'sc-zoom'; v.innerHTML = `<img src="${im.src}" alt="">`; v.addEventListener('click', () => v.remove()); document.body.appendChild(v); }));
+    $s('sc-gps').addEventListener('click', () => {
+      const out = $s('sc-gpsout');
+      if (!navigator.geolocation) { out.textContent = 'אין מיקום במכשיר הזה'; return; }
+      out.textContent = 'מאתר…';
+      navigator.geolocation.getCurrentPosition((pos) => { gps = { lat: Math.round(pos.coords.latitude * 1e6) / 1e6, lon: Math.round(pos.coords.longitude * 1e6) / 1e6, acc: pos.coords.accuracy }; out.textContent = `נשמר (דיוק ${Math.round(gps.acc)} מ׳)`; }, () => { out.textContent = 'לא התקבל מיקום (בדוק הרשאה)'; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+    });
+    $s('sc-file').addEventListener('change', async () => {
+      const f = $s('sc-file').files[0]; const out = $s('sc-fileout'); if (!f) return;
+      try { photoData = await compressImage(f); out.textContent = `תמונה מוכנה (${Math.round(photoData.length * 0.75 / 1024)} KB)`; } catch (e) { photoData = null; out.textContent = 'לא ניתן לקרוא את התמונה'; }
+    });
+    $s('sc-add').addEventListener('click', async () => {
+      const date = $s('sc-date').value, note = $s('sc-note').value.trim(), msg = $s('sc-msg');
+      if (!date) { msg.textContent = 'חסר תאריך'; return; }
+      if (!note && !photoData && !gps) { msg.textContent = 'הוסף הערה, תמונה או מיקום'; return; }
+      const o = { id: Date.now(), date, cat: $s('sc-cat').value, note };
+      if (gps) o.gps = gps;
+      if (photoData) { try { await photoPut(o.id, photoData); o.photo = true; } catch (e) { msg.textContent = 'התמונה לא נשמרה (אחסון מלא?). התצפית נשמרה בלי תמונה.'; } }
+      (scout[p.n] = scout[p.n] || []).push(o); saveScout();
+      renderCallout(); renderMap();
+      const a2 = callout.querySelector('#scAcc'); if (a2) a2.open = true;
+    });
+    acc.querySelector('.sc-list').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-act]'); if (!b) return;
+      const it = b.closest('.sc-item'), o = scoutOf(p.n).find((x) => String(x.id) === it.dataset.id); if (!o) return;
+      if (b.dataset.act === 'done') { o.done = true; o.doneAt = todayStr(); }
+      else if (b.dataset.act === 'reopen') { delete o.done; delete o.doneAt; }
+      else if (b.dataset.act === 'del') { if (!confirm('למחוק את התצפית?')) return; scout[p.n] = scoutOf(p.n).filter((x) => x !== o); if (!scout[p.n].length) delete scout[p.n]; if (o.photo) photoDel(o.id).catch(() => {}); }
+      saveScout(); renderCallout(); renderMap(); try { renderAlerts(); } catch (e) { /* ignore */ }
+      const a2 = callout.querySelector('#scAcc'); if (a2) a2.open = true;
+    });
+  }
+
+  // ---- דוח ריסוסים להדפסה / PDF (עקיבות ליקב, קונים, GlobalG.A.P) ----
+  function sprayRows(p) { return logOf(p.n).filter((e) => isSpray(e.op)).slice().sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id); }
+  function showSprayReport(p) {
+    const rows = sprayRows(p), nm = getName(p), crop = getCrop27(p) || p.crop || '';
+    const rel = (e) => { const phi = Number(e.phi); if (!(phi > 0) || !e.date) return ''; const d = new Date(e.date + 'T00:00:00'); d.setDate(d.getDate() + phi); return dateIL(d); };
+    let host = document.getElementById('printView'); if (!host) { host = document.createElement('div'); host.id = 'printView'; document.body.appendChild(host); }
+    host.innerHTML = `<div class="pv-bar"><button type="button" class="btn primary" id="pvPrint">${SVG_PRINT} הדפס / שמור כ-PDF</button><button type="button" class="btn" id="pvClose">סגור</button></div>
+      <div class="pv-doc"><h1>דוח ריסוסים · חלקה ${p.n}${nm ? ' · ' + esc(nm) : ''}</h1>
+      <p>קיבוץ הסוללים · גידול: <b>${esc(crop || 'לא צוין')}</b> · שטח: <b>${fmt(p.dunam)} דונם</b> · הופק ב-${esc(dateIL(new Date()))}</p>
+      ${rows.length ? `<table class="pv-t"><thead><tr><th>תאריך</th><th>פעולה</th><th>תכשיר</th><th>קבוצת מנגנון (MOA)</th><th>מינון / הערה</th><th>PHI (ימים)</th><th>תאריך שחרור</th></tr></thead><tbody>${rows.map((e) => `<tr><td>${esc(isoIL(e.date))}</td><td>${esc(e.op || '')}</td><td>${esc(e.chem || '')}</td><td>${esc(e.moa || '')}</td><td>${esc(e.note || '')}</td><td>${e.phi ? esc(e.phi) : ''}</td><td>${esc(rel(e))}</td></tr>`).join('')}</tbody></table>` : '<p>לא נרשמו ריסוסים בחלקה זו.</p>'}
+      <p class="pv-foot">נוצר מיומן הגידול של גד״ש נטופה. הנתונים כפי שהוזנו על ידי המשתמש.</p></div>`;
+    document.body.classList.add('printing');
+    host.querySelector('#pvPrint').addEventListener('click', () => window.print());
+    host.querySelector('#pvClose').addEventListener('click', () => { document.body.classList.remove('printing'); host.remove(); });
+    window.scrollTo(0, 0);
+  }
+
   // ---- NDVI (Sentinel-2, daily pipeline writes ndvi.json / ndvi-history.json) ----
   let ndviData = null;
   let ndviHist = null;
@@ -482,7 +635,7 @@
     const vs = rotationCheck(p, crop);
     if (!vs.length) return '';
     const undo = rotNotice && rotNotice.n === p.n ? ' <button type="button" class="btn small" id="rotUndo">בטל שיוך</button>' : '';
-    return `<div class="rotwarn">🔁 ⚠️ ${vs.map((v) => esc(rotText(p, crop, v))).join('<br>')}${undo}<div class="rot-note">אפשר להמשיך אם החלטת אחרת, זו אזהרה ולא חסימה. אם הנתון על ההיסטוריה שגוי, תקן בעריכת החלקה.</div></div>`;
+    return `<div class="rotwarn">${vs.map((v) => esc(rotText(p, crop, v))).join('<br>')}${undo}<div class="rot-note">אפשר להמשיך אם החלטת אחרת, זו אזהרה ולא חסימה. אם הנתון על ההיסטוריה שגוי, תקן בעריכת החלקה.</div></div>`;
   }
 
   // ---- הזמנות עבודה (log.orders, מסונכרן כמו שאר היומן) ----
@@ -493,15 +646,15 @@
   const fmtD = (d) => (d ? isoIL(d) : '');
   function ordText(o) {
     const ps = o.parcels.map((n) => { const nm = getName(parcels.find((p) => p.n === n) || {}); return nm ? `${n} (${nm})` : n; }).join(', ');
-    return [`הזמנת עבודה: ${o.type}`, `חלקות: ${ps} (${fmt(ordArea(o))} דונם)`, o.material ? `חומר: ${o.material}` : '', o.dose ? `מינון: ${o.dose}` : '', o.due ? `מועד רצוי: ${fmtD(o.due)}` : '', o.who ? `מבצע: ${o.who}` : '', o.note ? `הערה: ${o.note}` : ''].filter(Boolean).join('\n');
+    return [`הזמנת עבודה: ${o.type}`, `חלקות: ${ps} (${fmt(ordArea(o))} דונם)`, o.material ? `חומר: ${o.material}` : '', o.dose ? `מינון: ${o.dose}` : '', o.due ? `מועד רצוי: ${fmtD(o.due)}` : '', o.who ? `מבצע: ${o.who}` : '', o.note ? `הערה: ${o.note}` : '', (() => { const fp = parcels.find((p) => p.n === o.parcels[0]); return fp ? `ניווט לחלקה ${fp.n}:\nWaze: ${wazeUrl(fp)}\nGoogle Maps: ${gmapsUrl(fp)}` : ''; })()].filter(Boolean).join('\n');
   }
   function ordCard(o) {
     const late = o.status === 'pending' && o.due && o.due < todayStr();
     const ps = o.parcels.map((n) => `<button type="button" class="al-p" data-n="${n}">${n}</button>`).join('');
     const head = `<b>${esc(o.type)}</b> · ${fmt(ordArea(o))} דונם ${ps}`;
     const meta = [o.material ? `חומר: ${esc(o.material)}` : '', o.dose ? `מינון: ${esc(o.dose)}` : '', o.who ? `מבצע: ${esc(o.who)}` : '', o.note ? esc(o.note) : ''].filter(Boolean).join(' · ');
-    if (o.status === 'done') return `<div class="ord done" data-id="${o.id}"><div>✅ ${head}</div><div class="ord-meta">בוצע ${fmtD(o.doneAt)}${o.cost ? ` · עלות ${fmtIls(o.cost)}` : ''}${meta ? ' · ' + meta : ''}</div><div class="ord-act"><button type="button" class="btn small" data-act="reopen">החזר לממתין</button></div></div>`;
-    return `<div class="ord${late ? ' late' : ''}" data-id="${o.id}"><div>${late ? '⚠️' : '🛠'} ${head}</div><div class="ord-meta">${o.due ? `מועד: ${fmtD(o.due)}${late ? ' (עבר)' : ''}` : 'ללא מועד'}${meta ? ' · ' + meta : ''}</div>
+    if (o.status === 'done') return `<div class="ord done" data-id="${o.id}"><div>${head}</div><div class="ord-meta">בוצע ${fmtD(o.doneAt)}${o.cost ? ` · עלות ${fmtIls(o.cost)}` : ''}${meta ? ' · ' + meta : ''}</div><div class="ord-act"><button type="button" class="btn small" data-act="reopen">החזר לממתין</button></div></div>`;
+    return `<div class="ord${late ? ' late' : ''}" data-id="${o.id}"><div>${late ? '<b class="late-tag">באיחור</b> ' : ''}${head}</div><div class="ord-meta">${o.due ? `מועד: ${fmtD(o.due)}${late ? ' (עבר)' : ''}` : 'ללא מועד'}${meta ? ' · ' + meta : ''}</div>
       <div class="ord-act"><button type="button" class="btn small primary" data-act="done">בוצע</button><button type="button" class="btn small wa" data-act="wa">שלח בוואטסאפ</button><button type="button" class="btn small" data-act="copy">העתק טקסט</button><button type="button" class="btn small" data-act="del">מחק</button></div>
       <div class="ord-done" hidden><input type="date" class="od-date" value="${todayStr()}"><input type="number" class="od-cost" placeholder="עלות כוללת ₪ (רשות)" min="0" inputmode="decimal">${isSpray(o.type) ? '<input type="number" class="od-phi" placeholder="ימי המתנה PHI (רשות)" min="0" inputmode="numeric">' : ''}<button type="button" class="btn small primary" data-act="confirm">שמור כבוצע</button></div></div>`;
   }
@@ -710,7 +863,7 @@
         const mm = heavyToday ? rainTodayForecast(t) : f.rain;
         const vines = parcels.filter((p) => shahamKey(getCrop27(p)) === 'כרם').map((p) => p.n);
         wx.push({ text: `${heavyToday ? `צפויים היום (תחזית) ${n1(mm)} מ"מ` : `צפויים מחר ${n1(mm)} מ"מ`}. בדוק כניסת כלים לקרקע כבדה, ואל תשקה.`, ns: [] });
-        if (vines.length) wx.push({ text: `🍇 גשם ולחות: סיכון לכימשון (Downy mildew) בכרם. שקול ניטור וטיפול מונע.`, ns: vines });
+        if (vines.length) wx.push({ text: `גשם ולחות: סיכון לכימשון (Downy mildew) בכרם. שקול ניטור וטיפול מונע.`, ns: vines });
       }
     }
     const rot = [];
@@ -768,8 +921,8 @@
       const when = x.left === 0 ? 'משתחרר היום' : x.left === 1 ? 'משתחרר מחר' : x.left === 2 ? 'משתחרר בעוד יומיים' : `עוד ${x.left} ימים`;
       parts.push(`<div class="al-row ${x.left <= 2 ? 'al-unlock' : 'al-phi'}">${x.left <= 2 ? SVG_OK : SVG_STOP} חלקה ${chip(x.n)} בהמתנה מריסוס (${esc(x.chem)}): ${when} (${esc(fmtDate(x.rel))})</div>`);
     }
-    for (const c of d.crit) parts.push(`<div class="al-row al-crit">⚠️ חלון קריטי · ${esc(c.crop)}: ${esc(c.stage)} ${c.ns.slice(0, 40).map(chip).join('')}${c.ns.length > 40 ? ' ...' : ''}</div>`);
-    for (const r of d.rot) parts.push(`<div class="al-row al-crit">🔁 ${esc(r.text)} ${chip(r.n)}</div>`);
+    for (const c of d.crit) parts.push(`<div class="al-row al-crit">חלון קריטי · ${esc(c.crop)}: ${esc(c.stage)} ${c.ns.slice(0, 40).map(chip).join('')}${c.ns.length > 40 ? ' ...' : ''}</div>`);
+    for (const r of d.rot) parts.push(`<div class="al-row al-crit">${esc(r.text)} ${chip(r.n)}</div>`);
     const count = d.phi.length + d.crit.length + d.wx.length + d.rot.length;
     if (!parts.length) { alertsEl.hidden = true; alertsEl.innerHTML = ''; return; }
     const wasOpen = alertsEl.dataset.open;
@@ -996,6 +1149,11 @@
       if (nm && view.w < FULL.w * 0.5)
         s += `<text x="${c.cx}" y="${c.cy + fs * 1.15}" font-size="${fs * 0.85}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" pointer-events="none" style="${halo}">${esc(nm)}</text>`;
     }
+    for (const p of parcels) {
+      if (isHiddenP(p) || !hasOpenScout(p.n)) continue;
+      const c = centers[p.n - 1], r = view.w / 170;
+      s += `<circle cx="${c.cx}" cy="${c.cy - fs * 1.1}" r="${r}" fill="#e8590c" stroke="#fff" stroke-width="${r / 3}" pointer-events="none"/>`;
+    }
     s += `<g transform="translate(${view.x + view.w * 0.04} ${view.y + view.h * 0.96})" pointer-events="none">
       <line x1="0" y1="0" x2="1000" y2="0" stroke="rgba(0,0,0,0.8)" stroke-width="${view.w / 180}"/>
       <line x1="0" y1="0" x2="1000" y2="0" stroke="#ffffff" stroke-width="${view.w / 400}"/>
@@ -1006,7 +1164,7 @@
 
   function expenseBlock(p) {
     const l = ledger(p.n);
-    if (!l.costItems.length && !l.incItems.length) return `<p class="exp-sum exp-empty">💰 רווחיות החלקה: <span class="mp-muted">עדיין אין הוצאות או הכנסות</span></p>`;
+    if (!l.costItems.length && !l.incItems.length) return `<p class="exp-sum exp-empty">רווחיות החלקה: <span class="mp-muted">עדיין אין הוצאות או הכנסות</span></p>`;
     const d = p.dunam || 0, pd = (v) => (d ? ` <span class="mp-muted">· ${fmtIls(v / d)} לדונם</span>` : '');
     const byCat = {};
     l.costItems.forEach((r) => { byCat[r.cat] = (byCat[r.cat] || 0) + r.v; });
@@ -1018,7 +1176,7 @@
       ? `<div class="pl-row"><span>הכנסות</span><b class="pos">${fmtIls(l.income)}</b>${pd(l.income)}</div>`
       : `<div class="pl-row"><span>הכנסות</span><b class="mp-muted">טרם נקלטו (תעודת שקילה / מכירה)</b></div>`;
     const prof = l.income > 0 ? `<div class="pl-row pl-net"><span>רווח</span><b class="${l.profit < 0 ? 'neg' : 'pos'}">${fmtIls(l.profit)}</b>${pd(l.profit)}</div>` : '';
-    return `<details class="acc exp"><summary>💰 רווחיות: הוצאות <b>${fmtIls(l.cost)}</b>${l.income > 0 ? ` · רווח <b class="${l.profit < 0 ? 'neg' : 'pos'}">${fmtIls(l.profit)}</b>` : ''}</summary>
+    return `<details class="acc exp"><summary>רווחיות: הוצאות <b>${fmtIls(l.cost)}</b>${l.income > 0 ? ` · רווח <b class="${l.profit < 0 ? 'neg' : 'pos'}">${fmtIls(l.profit)}</b>` : ''}</summary>
       <div class="pl-row"><span>הוצאות</span><b>${fmtIls(l.cost)}</b>${pd(l.cost)}</div>
       <div class="pl-sub">חשבוניות ${fmtIls(l.invCost)} · יומן ${fmtIls(l.logCost)}</div>
       <p class="exp-cats">${cats || ''}</p>
@@ -1031,7 +1189,7 @@
     if (!ev.target || ev.target.id !== 'f-crop') return;
     const p = parcels.find((x) => x.n === sel); const box = document.getElementById('f-rot'); if (!p || !box) return;
     const c = ev.target.value.trim(); const vs = c ? rotationCheck(p, c) : [];
-    box.hidden = !vs.length; box.innerHTML = vs.length ? '⚠️ ' + vs.map((v) => esc(rotText(p, c, v))).join('<br>') : '';
+    box.hidden = !vs.length; box.innerHTML = vs.length ? 'שים לב: ' + vs.map((v) => esc(rotText(p, c, v))).join('<br>') : '';
   });
   // ---- popup על המפה (עובד גם במסך מלא) ----
   const mapPop = document.createElement('div');
@@ -1053,6 +1211,7 @@
       <div class="mp-kv"><span>שטח</span><b>${fmt(p.dunam)} דונם</b></div>
       <div class="mp-kv"><span>ענף</span><b>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</b></div>
       <div class="mp-kv"><span>סטטוס</span><b>${status}</b></div>
+      <div class="mp-kv"><span>ניווט</span><b>${navRow(p)}</b></div>
       <button type="button" class="btn primary small mp-open">פרטים מלאים</button>`;
     mapPop.hidden = false;
     mapPop.querySelector('.mp-x').addEventListener('click', () => { sel = null; editing = false; renderMap(); renderCallout(); });
@@ -1097,7 +1256,7 @@
         if (v) dateItems.push([f.label, dateIL(new Date(v + 'T00:00:00'))]);
       }
       const perennial = PERENNIAL_BRANCHES.includes(br);
-      const phenoLine = ov.pheno ? `<p class="id-pheno">שלב פנולוגי: <strong>${esc(ov.pheno)}</strong></p>` : '';
+      const phenoLine = ov.pheno ? `<p class="id-pheno">שלב פנולוגי: <strong>${esc(stageLabel(ov.pheno, p))}</strong></p>` : '';
       // תג מקור הגידול + שיוך מהיר לתוכנית 2027 (נתוני המשרד בני 2-3 שנים, התוכנית עדכנית יותר)
       let cropfix = '';
       if (ANNUAL_BRANCHES.includes(br)) {
@@ -1114,11 +1273,12 @@
         ${phiBanner(p)}
         <div class="id-head">
           <h2>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''} <span class="id-area">· ${fmt(p.dunam)} דונם</span></h2>
-          <button type="button" class="btn" id="editBtn">✏️ עריכה</button>
+          <button type="button" class="btn" id="editBtn">${SVG_EDIT} עריכה</button>
         </div>
         ${crop27
           ? `<p class="id-crop">גידול נוכחי: <strong>${esc(crop27)}</strong></p>`
           : '<p class="id-crop">גידול 2027: <strong class="unc">טרם שויך</strong></p>'}
+        <p class="actrow">${navRow(p)} <button type="button" class="btn small" id="repBtn">${SVG_PRINT} דוח ריסוסים להדפסה / PDF</button></p>
         ${agroBlock(p)}
         ${cropfix}
         ${rotBlock(p)}
@@ -1133,10 +1293,11 @@
           <label>תאריך השקיית הנבטה <input type="date" id="ph-germ" value="${esc(ov.germination || '')}"></label>
           <label>תאריך הצצה <input type="date" id="ph-eme" value="${esc(ov.emergence || '')}"></label></div>
           <p class="hint">זריעה ביבש: השעון מתחיל בהשקיית ההנבטה. זריעה ברטוב: תאריך ההנבטה זהה לזריעה.</p>`}
-          <div class="cfchips"><span>שלב:</span>${PHENO_STAGES.filter((st) => !perennial || !CEREAL_ONLY.includes(st)).map((st) => `<button type="button" class="cfchip phchip${ov.pheno === st ? ' on' : ''}" data-st="${esc(st)}">${esc(st)}</button>`).join('')}</div>
+          <div class="cfchips"><span>שלב:</span>${PHENO_STAGES.filter((st) => !perennial || !CEREAL_ONLY.includes(st)).map((st) => `<button type="button" class="cfchip phchip${ov.pheno === st ? ' on' : ''}" data-st="${esc(st)}">${esc(stageLabel(st, p))}</button>`).join('')}</div>
           <p class="hint">${ov.phenoAt ? 'שלב עודכן ' + dateIL(new Date(ov.phenoAt)) : 'עדכון שבועי; נשמר במכשיר'}</p>
         </details>
         ${renderLogSection(p)}
+        ${renderScoutSection(p)}
         <details class="acc"><summary>תאריכים והיסטוריית גידולים</summary>
           ${dateItems.length ? `<dl>${dateItems.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
           <table class="hist"><tbody>${hist.map((h) => `<tr><td class="yr">${h.year}</td><td>${esc(h.crop)}</td><td class="src">${h.src ? esc(h.src) : ''}</td></tr>`).join('')}</tbody></table>
@@ -1146,6 +1307,8 @@
           <p class="hint">מקור שכבת המקור: משרד החקלאות, עדכון ${p.upd ? dateIL(new Date(p.upd)) : 'לא ידוע'}. נתונים שערכת נשמרים במכשיר הזה.</p>
         </details>`;
       document.getElementById('editBtn').addEventListener('click', () => { editing = true; renderCallout(); });
+      document.getElementById('repBtn').addEventListener('click', () => showSprayReport(p));
+      wireScout(p);
       callout.querySelectorAll('.cfchip[data-crop]').forEach((btn) => btn.addEventListener('click', () => {
         assignCrop(p, btn.dataset.crop, 'plan27');
         renderCallout(); renderRows(); renderSeason();
@@ -1341,7 +1504,7 @@
 
   // ---- export / import overrides ----
   document.getElementById('exportBtn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: 3, overrides, log, crops: customCrops, fin: cloudFin }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: 3, overrides, log, crops: customCrops, fin: cloudFin, scout }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'gadash-hasolelim-edits.json';
@@ -1377,6 +1540,10 @@
             for (const kind of ['exp', 'inc']) { const src = data.fin[kind]; if (src && typeof src === 'object') for (const id of Object.keys(src)) if (src[id] && typeof src[id] === 'object') cloudFin[kind][id] = src[id]; }
             saveFin(); mergeFin();
             if (window.GadashSync) window.GadashSync.touch();
+          }
+          if (data.scout && typeof data.scout === 'object') { // תצפיות: מיזוג, בלי למחוק קיימות (תמונות לא נכללות בייצוא)
+            for (const n of Object.keys(data.scout)) { const have = scoutOf(n); for (const o of data.scout[n] || []) if (o && o.id != null && !have.some((x) => x.id === o.id)) have.push({ ...o, photo: false }); if (have.length) scout[n] = have; }
+            saveScout();
           }
           saveOverrides();
           renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason(); renderOrders(); renderFin(); renderAlerts();
@@ -1614,7 +1781,7 @@
       renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason();
     }
     msg.textContent = (ok ? `שויכו ${ok} חלקות ✓` : 'לא שויכה אף חלקה') +
-      (errs.length ? ` · לא זוהו: ${errs.join(' ; ')}` : '') + (rotWarns.length ? ` · ⚠️ ${rotWarns.join(' | ')}` : '');
+      (errs.length ? ` · לא זוהו: ${errs.join(' ; ')}` : '') + (rotWarns.length ? ` · שים לב: ${rotWarns.join(' | ')}` : '');
   });
 
   document.getElementById('exportCsvBtn').addEventListener('click', exportLogCsv);
@@ -1740,10 +1907,10 @@
   const Sync = window.GadashSync;
   if (Sync && Sync.enabled) {
     Sync.init({
-      getState: () => ({ ov: overrides, log, crops: customCrops, exp: cloudFin.exp, inc: cloudFin.inc }),
+      getState: () => ({ ov: overrides, log, crops: customCrops, exp: cloudFin.exp, inc: cloudFin.inc, sc: scout }),
       applyRemote: (changes) => {
         const touched = new Set();
-        let finChanged = false;
+        let finChanged = false, scoutChanged = false;
         for (const ch of changes) {
           if (ch.k === 'crops') {
             customCrops.splice(0, customCrops.length, ...(ch.del || !Array.isArray(ch.v) ? [] : ch.v.filter((x) => typeof x === 'string' && x.trim())));
@@ -1754,6 +1921,12 @@
             const kind = ch.k.slice(0, 3), id = ch.k.slice(4);
             if (ch.del || !ch.v) delete cloudFin[kind][id]; else cloudFin[kind][id] = ch.v;
             finChanged = true;
+          } else if (ch.k.startsWith('sc:')) {
+            const [, n, id] = ch.k.split(':'); touched.add(Number(n));
+            const arr = scoutOf(n).filter((e) => String(e.id) !== id);
+            if (!ch.del && ch.v) arr.push(ch.v);
+            if (arr.length) scout[n] = arr; else delete scout[n];
+            scoutChanged = true;
           } else if (ch.k.startsWith('lg:')) {
             const [, n, id] = ch.k.split(':'); touched.add(Number(n));
             const arr = (log[n] || []).filter((e) => String(e.id) !== id);
@@ -1763,6 +1936,7 @@
         }
         try { localStorage.setItem(LS_KEY, JSON.stringify(overrides)); localStorage.setItem(LS_LOG, JSON.stringify(log)); localStorage.setItem(LS_CROPS, JSON.stringify(customCrops)); } catch (e) { /* full */ }
         if (finChanged) { saveFin(); mergeFin(); }
+        if (scoutChanged) { try { localStorage.setItem(LS_SCOUT, JSON.stringify(scout)); } catch (e) { /* full */ } }
         renderLegend(); renderMap(); renderRows(); renderSeason(); renderAlerts(); renderOrders(); renderFin();
         const busyEditing = editing || (callout.contains(document.activeElement) && document.activeElement !== callout);
         if (sel && touched.has(sel) && !busyEditing) renderCallout();

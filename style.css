@@ -327,3 +327,30 @@ details.rm[open] > summary::before { content: '▾ '; }
 .fin-empty { color: #6b675f; font-size: 14px; padding: 8px 0; }
 .fld[hidden] { display: none; }
 .rowsearch { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1px solid #d8d2c4; border-radius: 8px; margin: 0 0 8px; background: #fff; }
+
+.actrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.navrow { display: inline-flex; gap: 6px; align-items: center; }
+.btn.small { text-decoration: none; }
+a.btn { text-decoration: none; }
+.sc-item { border: 1px solid #d8d2c4; border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; background: #fff; font-size: 14px; }
+.sc-item.done { opacity: 0.65; }
+.sc-head { display: flex; gap: 8px; align-items: baseline; }
+.sc-act { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.sc-img { display: block; max-width: 100%; max-height: 180px; border-radius: 6px; margin-top: 6px; cursor: zoom-in; }
+.sc-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sc-photo { cursor: pointer; }
+.sc-zoom { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; }
+.sc-zoom img { max-width: 96vw; max-height: 96vh; }
+#printView { position: fixed; inset: 0; z-index: 9000; background: #fff; overflow: auto; padding: 12px; }
+.pv-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+.pv-doc h1 { font-size: 20px; margin: 0 0 6px; }
+.pv-t { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+.pv-t th, .pv-t td { border: 1px solid #999; padding: 5px 6px; text-align: right; vertical-align: top; }
+.pv-t th { background: #eee; }
+.pv-foot { color: #666; font-size: 12px; margin-top: 14px; }
+@media print {
+  body.printing > *:not(#printView) { display: none !important; }
+  body.printing #printView { position: static; padding: 0; overflow: visible; }
+  .pv-bar { display: none !important; }
+  .pv-t { font-size: 11pt; }
+}

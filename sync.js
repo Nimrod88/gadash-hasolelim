@@ -36,6 +36,7 @@
     for (const n of Object.keys(st.log || {})) for (const e of st.log[n] || []) if (e && e.id != null) out['lg:' + n + ':' + e.id] = e;
     for (const id of Object.keys(st.exp || {})) out['exp:' + id] = st.exp[id];
     for (const id of Object.keys(st.inc || {})) out['inc:' + id] = st.inc[id];
+    for (const n of Object.keys(st.sc || {})) for (const e of st.sc[n] || []) if (e && e.id != null) out['sc:' + n + ':' + e.id] = e;
     out.crops = Array.isArray(st.crops) ? st.crops : [];
     return out;
   }
@@ -91,7 +92,7 @@
   api.signedIn = () => !!auth;
   function backupOnce() {
     if (localStorage.getItem(LS_BACKUP)) return;
-    const b = {}; for (const k of ['gadash-overrides-v1', 'gadash-log-v1', 'gadash-crops-v1', 'gadash-fin-cloud-v1']) b[k] = localStorage.getItem(k);
+    const b = {}; for (const k of ['gadash-overrides-v1', 'gadash-log-v1', 'gadash-crops-v1', 'gadash-fin-cloud-v1', 'gadash-scout-v1']) b[k] = localStorage.getItem(k);
     wr(LS_BACKUP, { at: now(), data: b });
   }
   async function consumeHash() { // קישור קסם (אם נפתח בדפדפן)
