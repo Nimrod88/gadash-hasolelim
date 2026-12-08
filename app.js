@@ -151,6 +151,12 @@
   const fmtIls = (v) => `${v < 0 ? '\u2212' : ''}${Math.abs(Math.round(v)).toLocaleString('he-IL')} \u20aa`;
   const todayStr = () => new Date().toLocaleDateString('en-CA');
   // תאריכים ישראליים DD/MM/YYYY בכל מכשיר ודפדפן (לא תלוי בלוקאל)
+  const SVG_BELL = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 2a4 4 0 0 0-4 4v2.5L2.5 11h11L12 8.5V6a4 4 0 0 0-4-4zM6.5 13a1.5 1.5 0 0 0 3 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+  const SVG_DROP = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 2C6 5 4 7 4 9.5a4 4 0 0 0 8 0C12 7 10 5 8 2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  const SVG_WR = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M10.5 2.5a3 3 0 0 0-2.7 4L2.5 11.8a1.3 1.3 0 0 0 1.8 1.8L9.6 8.3a3 3 0 0 0 4-2.7L12 7.2 9.8 6 8.8 3.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+  const SVG_SUN = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+  const SVG_STOP = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 12L12 4" stroke="currentColor" stroke-width="1.4"/></svg>';
+  const SVG_OK = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 8.2l2 2 4-4.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const SVG_X = '<svg class="ic" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
   const SVG_FS = '<svg class="ic" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
   const SVG_SUB = '<svg class="ic sub-ic" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13 2v7a2 2 0 0 1-2 2H3M6 8l-3 3 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none" transform="translate(16 0) scale(-1 1)"/></svg>';
@@ -190,7 +196,7 @@
   function phiBanner(p) {
     const act = activePhi(p.n);
     if (!act.length) return '';
-    return `<div class="phi-banner" role="alert">${act.map((a) => `<div>⛔ בהמתנה מריסוס (${esc(a.chem)}) עד ${esc(fmtDate(a.rel))} (עוד ${a.left} ${a.left === 1 ? 'יום' : 'ימים'})</div>`).join('')}</div>`;
+    return `<div class="phi-banner" role="alert">${act.map((a) => `<div>${SVG_STOP} בהמתנה מריסוס (${esc(a.chem)}) עד ${esc(fmtDate(a.rel))} (עוד ${a.left} ${a.left === 1 ? 'יום' : 'ימים'})</div>`).join('')}</div>`;
   }
   const normMoa = (m) => (m || '').trim().toUpperCase().replace(/\s+/g, ' ');
   function prevMoa(n, date, excludeId) {
@@ -249,7 +255,7 @@
           <span class="ld">${dateIL(new Date(e.date + 'T00:00:00'), true)}</span>
           <span class="lo">${esc(e.op)}</span>
           ${e.note ? `<span class="ln">${esc(e.note)}</span>` : ''}
-          ${e.waterM3 ? `<span class="ls">💧 ${esc(e.waterM3)} מ"ק</span>` : ''}
+          ${e.waterM3 ? `<span class="ls">${SVG_DROP} ${esc(e.waterM3)} מ"ק</span>` : ''}
           ${e.chem || e.moa || e.phi ? `<span class="ls">${[e.chem ? esc(e.chem) : '', e.moa ? esc(e.moa) : '', e.phi ? 'PHI ' + esc(e.phi) + ' ימים' : ''].filter(Boolean).join(' · ')}</span>` : ''}
           <span class="lm">${e.cost ? '\u2212' + fmtIls(e.cost) : ''}${e.cost && e.income ? ' · ' : ''}${e.income ? '+' + fmtIls(e.income) : ''}</span>
           <button type="button" class="log-del" data-id="${e.id}" title="מחיקה" aria-label="מחיקה">${SVG_X}</button>
@@ -511,7 +517,7 @@
   function ordersBlock(p) {
     const mine = ordersOf().filter((o) => o.status !== 'done' && o.parcels.includes(p.n));
     const lines = mine.map((o) => `<li>${esc(o.type)}${o.due ? ` · ${fmtD(o.due)}` : ''}${o.material ? ` · ${esc(o.material)}` : ''}${o.who ? ` · ${esc(o.who)}` : ''}</li>`).join('');
-    return `<div class="ord-card"><b>🛠 הזמנות עבודה${mine.length ? ` (${mine.length} ממתינות)` : ''}</b>${lines ? `<ul>${lines}</ul>` : ' <span class="mp-muted">אין</span>'} <button type="button" class="btn small" id="ordForParcel">+ הזמנה לחלקה ${p.n}</button></div>`;
+    return `<div class="ord-card"><b>${SVG_WR} הזמנות עבודה${mine.length ? ` (${mine.length} ממתינות)` : ''}</b>${lines ? `<ul>${lines}</ul>` : ' <span class="mp-muted">אין</span>'} <button type="button" class="btn small" id="ordForParcel">+ הזמנה לחלקה ${p.n}</button></div>`;
   }
   function markDone(o, date, cost, phi) {
     o.status = 'done'; o.doneAt = date; if (cost > 0) o.cost = cost; else delete o.cost;
@@ -666,7 +672,7 @@
     const week = Math.max(0, sum - effRain);            // גשם יעיל לא יוצר זיכוי: המינימום 0
     const rainNote = effRain > 0 ? ` (בניכוי גשם יעיל ${n1(effRain)} מ"מ)` : '';
     return `<div class="ag-water">
-      <div class="ag-wl">💧 מומלץ היום: <b>${n1(dose)} מ"ק/ד'</b> (סה"כ <b>${n1(total)} מ"ק</b> לחלקה) · 7 ימים: <b>${n1(week)} מ"ק/ד'</b>${rainNote}</div>
+      <div class="ag-wl">${SVG_DROP} מומלץ היום: <b>${n1(dose)} מ"ק/ד'</b> (סה"כ <b>${n1(total)} מ"ק</b> לחלקה) · 7 ימים: <b>${n1(week)} מ"ק/ד'</b>${rainNote}</div>
       <div class="ag-wsub">ET0 ${n1(t.et0)} מ"מ × Kc ${esc(kc.txt)}${kc.lo !== kc.hi ? ` (אמצע ${n1(kc.mid)})` : ''}${t.rain >= 1 ? ` · תחזית גשם להיום ${n1(t.rain)} מ"מ` : ''}${stale != null && stale > 1 ? ` · נתוני מזג אוויר ישנים (${stale} ימים)` : ''}</div>
     </div>`;
   }
@@ -703,7 +709,7 @@
       if (heavyToday || heavyTmr) {
         const mm = heavyToday ? rainTodayForecast(t) : f.rain;
         const vines = parcels.filter((p) => shahamKey(getCrop27(p)) === 'כרם').map((p) => p.n);
-        wx.push({ text: `🌧️ ${heavyToday ? `צפויים היום (תחזית) ${n1(mm)} מ"מ` : `צפויים מחר ${n1(mm)} מ"מ`}. בדוק כניסת כלים לקרקע כבדה, ואל תשקה.`, ns: [] });
+        wx.push({ text: `${heavyToday ? `צפויים היום (תחזית) ${n1(mm)} מ"מ` : `צפויים מחר ${n1(mm)} מ"מ`}. בדוק כניסת כלים לקרקע כבדה, ואל תשקה.`, ns: [] });
         if (vines.length) wx.push({ text: `🍇 גשם ולחות: סיכון לכימשון (Downy mildew) בכרם. שקול ניטור וטיפול מונע.`, ns: vines });
       }
     }
@@ -737,7 +743,7 @@
     const rows = loc.concat(fdays.map((f) => ({ date: f.date, mm: f.mm, id: '', file: true }))).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 7);
     const list = rows.length ? `<ul class="rm-list">${rows.map((e) => `<li>${esc(isoIL(e.date))} · <b>${n1(e.mm)}</b> מ"מ ${e.file ? '' : `<button type="button" class="rm-del" data-id="${e.id}" aria-label="מחיקה">${SVG_X}</button>`}</li>`).join('')}</ul>` : '';
     const ss = rainSeason();
-    return `<details class="rm"${alertsEl.dataset.rmopen === '1' ? ' open' : ''}><summary>🌧️ גשם נמדד (תחנת שכן)${ss ? ` · העונה <b>${n1(ss.total)}</b> מ"מ` : ''} · לחץ להזנה</summary>
+    return `<details class="rm"${alertsEl.dataset.rmopen === '1' ? ' open' : ''}><summary>${SVG_DROP} גשם נמדד (תחנת שכן)${ss ? ` · העונה <b>${n1(ss.total)}</b> מ"מ` : ''} · לחץ להזנה</summary>
       <div class="rm-form"><label>תאריך <input type="date" id="rmDate" value="${isoLocal(-1)}" max="${isoLocal(0)}"></label>
       <label>מ"מ <input type="number" id="rmMm" min="0" step="0.1" inputmode="decimal" placeholder="10.2"></label>
       <button type="button" class="btn small primary" id="rmAdd">שמור</button></div>
@@ -753,14 +759,14 @@
     const parts = [];
     if (t) {
       const stale = wxStaleDays();
-      parts.push(`<div class="al-wx">🌤️ ${esc(weather.location && weather.location.name || 'הסוללים')}: ET0 היום <b>${n1(t.et0)}</b> מ"מ · מקס׳ <b>${Math.round(t.tmax)}°</b> · גשם צפוי היום (תחזית) <b>${n1(rainTodayForecast(t))}</b> מ"מ${rainSoFar() != null ? ` · ירד עד עכשיו (מודל) <b>${n1(rainSoFar())}</b> מ"מ` : ''}${stale != null && stale > 1 ? ` <span class="al-stale">(נתונים מלפני ${stale} ימים)</span>` : ''}</div>`);
+      parts.push(`<div class="al-wx">${SVG_SUN} ${esc(weather.location && weather.location.name || 'הסוללים')}: ET0 היום <b>${n1(t.et0)}</b> מ"מ · מקס׳ <b>${Math.round(t.tmax)}°</b> · גשם צפוי היום (תחזית) <b>${n1(rainTodayForecast(t))}</b> מ"מ${rainSoFar() != null ? ` · ירד עד עכשיו (מודל) <b>${n1(rainSoFar())}</b> מ"מ` : ''}${stale != null && stale > 1 ? ` <span class="al-stale">(נתונים מלפני ${stale} ימים)</span>` : ''}</div>`);
     }
     parts.push(rainMeasBlock());
-    for (const w of d.wx) parts.push(`<div class="al-row al-rain">${esc(w.text)}${w.ns.length ? ' ' + w.ns.map(chip).join('') : ''}</div>`);
+    for (const w of d.wx) parts.push(`<div class="al-row al-rain">${SVG_DROP} ${esc(w.text)}${w.ns.length ? ' ' + w.ns.map(chip).join('') : ''}</div>`);
     const hot = d.phi.filter((x) => x.left <= 2);
     for (const x of d.phi) {
       const when = x.left === 0 ? 'משתחרר היום' : x.left === 1 ? 'משתחרר מחר' : x.left === 2 ? 'משתחרר בעוד יומיים' : `עוד ${x.left} ימים`;
-      parts.push(`<div class="al-row ${x.left <= 2 ? 'al-unlock' : 'al-phi'}">${x.left <= 2 ? '🔓' : '⛔'} חלקה ${chip(x.n)} בהמתנה מריסוס (${esc(x.chem)}): ${when} (${esc(fmtDate(x.rel))})</div>`);
+      parts.push(`<div class="al-row ${x.left <= 2 ? 'al-unlock' : 'al-phi'}">${x.left <= 2 ? SVG_OK : SVG_STOP} חלקה ${chip(x.n)} בהמתנה מריסוס (${esc(x.chem)}): ${when} (${esc(fmtDate(x.rel))})</div>`);
     }
     for (const c of d.crit) parts.push(`<div class="al-row al-crit">⚠️ חלון קריטי · ${esc(c.crop)}: ${esc(c.stage)} ${c.ns.slice(0, 40).map(chip).join('')}${c.ns.length > 40 ? ' ...' : ''}</div>`);
     for (const r of d.rot) parts.push(`<div class="al-row al-crit">🔁 ${esc(r.text)} ${chip(r.n)}</div>`);
@@ -769,7 +775,7 @@
     const wasOpen = alertsEl.dataset.open;
     const open = wasOpen != null ? wasOpen === '1' : count > 0;
     alertsEl.hidden = false;
-    alertsEl.innerHTML = `<details class="al-box${count ? ' has' : ''}"${open ? ' open' : ''}><summary>🔔 מרכז התראות ומשימות היום${count ? ` <span class="al-count">${count}</span>` : ''}</summary><div class="al-body">${count ? '' : '<div class="al-row">אין התראות פעילות היום.</div>'}${parts.join('')}</div></details>`;
+    alertsEl.innerHTML = `<details class="al-box${count ? ' has' : ''}"${open ? ' open' : ''}><summary>${SVG_BELL} מרכז התראות ומשימות היום${count ? ` <span class="al-count">${count}</span>` : ''}</summary><div class="al-body">${count ? '' : '<div class="al-row">אין התראות פעילות היום.</div>'}${parts.join('')}</div></details>`;
     alertsEl.querySelector('details').addEventListener('toggle', (e) => { if (e.target.classList.contains('al-box')) alertsEl.dataset.open = e.target.open ? '1' : '0'; });
     const rmEl = alertsEl.querySelector('.rm'); if (rmEl) rmEl.addEventListener('toggle', () => { alertsEl.dataset.rmopen = rmEl.open ? '1' : '0'; });
   }
