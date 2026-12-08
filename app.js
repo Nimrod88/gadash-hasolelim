@@ -1507,6 +1507,7 @@
         const left = pl.dunam - a;
         return `<tr${pl.sub ? ' class="sub"' : ''}><td>${pl.sub ? SVG_SUB + ' ' : ''}${esc(name)}</td><td class="area">${fmt(pl.dunam)}</td><td class="area">${a ? fmt(a) : '—'}</td><td class="area ${a && Math.abs(left) > pl.dunam * 0.15 ? 'neg' : ''}">${fmt(left)}</td></tr>`;
       });
+      if (assigned['חיטה'] > 0) { const wi = recRows.findIndex((r) => r.includes('חיטה גרעינים')); recRows.splice(wi + 1, 0, `<tr class="sub"><td>${SVG_SUB} חיטה (ללא פירוט סוג)</td><td class="area">—</td><td class="area">${fmt(assigned['חיטה'])}</td><td class="area">—</td></tr>`); }
       const pr = PLAN27.crops.map((r) => `<tr${r.sub ? ' class="sub"' : ''}><td>${r.sub ? SVG_SUB + ' ' : ''}${esc(r.crop)}</td><td class="area">${fmt(r.dunam)}</td><td class="num">${r.yieldT ?? '—'}</td><td class="money">${r.price != null ? fmtIls(r.price) : '—'}</td><td class="money ${r.profitDunam < 0 ? 'neg' : 'pos'}">${fmtIls(r.profitDunam)}</td></tr>`);
       planEl.innerHTML = `<h3 class="sub-h">שיוך חלקות לתוכנית (דונם)</h3>
       <table class="rows season plan"><tbody>
