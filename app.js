@@ -513,7 +513,7 @@
     let host = document.getElementById('printView'); if (!host) { host = document.createElement('div'); host.id = 'printView'; document.body.appendChild(host); }
     host.innerHTML = `<div class="pv-bar"><button type="button" class="btn primary" id="pvPrint">${SVG_PRINT} הדפס / שמור כ-PDF</button><button type="button" class="btn" id="pvClose">סגור</button></div>
       <div class="pv-doc"><h1>דוח ריסוסים · חלקה ${p.n}${nm ? ' · ' + esc(nm) : ''}</h1>
-      <p>קיבוץ הסוללים · גידול: <b>${esc(crop || 'לא צוין')}</b> · שטח: <b>${fmt(p.dunam)} דונם</b> · הופק ב-${esc(dateIL(new Date()))}</p>
+      <p>קיבוץ הסוללים · גידול: <b>${esc(crop || 'לא צוין')}</b>${(overrides[p.n] && overrides[p.n].variety) ? ' · זן: <b>' + esc(overrides[p.n].variety) + '</b>' : ''} · שטח: <b>${fmt(p.dunam)} דונם</b> · הופק ב-${esc(dateIL(new Date()))}</p>
       ${rows.length ? `<table class="pv-t"><thead><tr><th>תאריך</th><th>פעולה</th><th>תכשיר</th><th>קבוצת מנגנון (MOA)</th><th>מינון / הערה</th><th>PHI (ימים)</th><th>תאריך שחרור</th></tr></thead><tbody>${rows.map((e) => `<tr><td>${esc(isoIL(e.date))}</td><td>${esc(e.op || '')}</td><td>${esc(e.chem || '')}</td><td>${esc(e.moa || '')}</td><td>${esc(e.note || '')}</td><td>${e.phi ? esc(e.phi) : ''}</td><td>${esc(rel(e))}</td></tr>`).join('')}</tbody></table>` : '<p>לא נרשמו ריסוסים בחלקה זו.</p>'}
       <p class="pv-foot">נוצר מיומן הגידול של גד״ש נטופה. הנתונים כפי שהוזנו על ידי המשתמש.</p></div>`;
     document.body.classList.add('printing');
@@ -1380,6 +1380,7 @@
         ${shahamBlock(p)}
         ${expenseBlock(p)}
         <details class="acc" id="phAcc"${ov.sowing || ov.pheno ? '' : ''}><summary>${perennial ? 'שלב פנולוגי' : 'זריעה ושלב פנולוגי'}</summary>
+          <div class="phgrid"><label>זן <input type="text" id="ph-var" value="${esc(ov.variety || '')}" placeholder="למשל: ..."></label></div>
           ${perennial ? '' : `<div class="phgrid"><label>תאריך זריעה <input type="date" id="ph-sow" value="${esc(ov.sowing || '')}"></label>
           <label>תאריך השקיית הנבטה <input type="date" id="ph-germ" value="${esc(ov.germination || '')}"></label>
           <label>תאריך הצצה <input type="date" id="ph-eme" value="${esc(ov.emergence || '')}"></label></div>
@@ -1407,6 +1408,7 @@
         renderCallout(); renderRows(); renderSeason();
       }));
       const phSave = (k, v) => { const o = overrides[p.n] = overrides[p.n] || {}; if (v) o[k] = v; else delete o[k]; if (k === 'pheno') o.phenoAt = Date.now(); saveOverrides(); };
+      document.getElementById('ph-var').addEventListener('change', (e) => { phSave('variety', e.target.value.trim()); renderCallout(); document.getElementById('phAcc').open = true; });
       if (document.getElementById('ph-sow')) document.getElementById('ph-sow').addEventListener('change', (e) => { phSave('sowing', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
       if (document.getElementById('ph-germ')) document.getElementById('ph-germ').addEventListener('change', (e) => { phSave('germination', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });
       if (document.getElementById('ph-eme')) document.getElementById('ph-eme').addEventListener('change', (e) => { phSave('emergence', e.target.value); renderCallout(); document.getElementById('phAcc').open = true; });

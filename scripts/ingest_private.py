@@ -21,7 +21,19 @@ if isinstance(inp, dict): inp = [inp]
 rows = []
 for x in inp:
     kind = x.pop('kind', None)
-    if kind not in ('expense', 'income'): sys.exit('חסר kind (expense או income)')
+    if kind == 'parcel':  # נתוני חלקה: {"kind":"parcel","n":12,"name","crop","variety","sowing","germination","emergence"}, ממוזג ל-ov:<n> הקיים
+        n = int(x['n']); key = 'ov:%d' % n
+        cur = dict(have.get(key) or {})
+        for f in ('name', 'crop', 'variety'):
+            if x.get(f): cur[f] = str(x[f]).strip()
+        for f in ('sowing', 'germination', 'emergence'):
+            if x.get(f):
+                if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', x[f]): sys.exit('תאריך בפורמט YYYY-MM-DD: ' + f)
+                cur[f] = x[f]
+        if x.get('crop'): cur['cropSrc'] = 'manual'
+        rows.append({'k': key, 'v': cur}); have[key] = cur
+        continue
+    if kind not in ('expense', 'income'): sys.exit('חסר kind (expense, income או parcel)')
     for k in ('date',):
         if not x.get(k): sys.exit('חסר ' + k)
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', x['date']): sys.exit('תאריך בפורמט YYYY-MM-DD')
