@@ -1,6 +1,6 @@
 // Service worker: מטמון אריחי התצלום (cache-first) + מעטפת האפליקציה (רשת קודם, גיבוי מהמטמון).
 const TILE_CACHE = 'gadash-tiles-v1';
-const SHELL_CACHE = 'gadash-shell-v28';
+const SHELL_CACHE = 'gadash-shell-v29';
 const MAX_TILES = 1500;
 const isTile = (u) => /(^|\.)arcgis(online)?\.com$/.test(u.hostname) && /\/tile\//.test(u.pathname);
 
