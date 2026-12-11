@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-11T13:42:00Z",
+ "updated": "2026-12-11T16:37:25Z",
  "source": "Open-Meteo (et0_fao_evapotranspiration, precipitation_sum, temperature_2m_max)",
  "location": {
   "name": "קיבוץ הסוללים",
@@ -10,7 +10,7 @@
   "date": "2026-12-11",
   "et0": 1.99,
   "rain": 0.0,
-  "tmax": 17.3
+  "tmax": 17.6
  },
  "back": [
   {
@@ -59,21 +59,21 @@
  "forecast": [
   {
    "date": "2026-12-12",
-   "et0": 2.12,
+   "et0": 2.05,
    "rain": 0.0,
-   "tmax": 17.5
+   "tmax": 17.3
   },
   {
    "date": "2026-12-13",
-   "et0": 1.69,
+   "et0": 1.77,
    "rain": 0.0,
-   "tmax": 16.2
+   "tmax": 16.4
   },
   {
    "date": "2026-12-14",
-   "et0": 1.39,
-   "rain": 4.2,
-   "tmax": 15.5
+   "et0": 1.67,
+   "rain": 2.0,
+   "tmax": 16.2
   }
  ],
  "hourly": {
