@@ -24,6 +24,15 @@
     {
       "date": "2026-12-11",
       "mm": 0.5
+    },
+    {
+      "date": "2026-12-14",
+      "mm": 4.5
     }
-  ]
+  ],
+  "reportedTotals": {
+    "asOf": "2026-12-14",
+    "monthToDateMm": 131.3,
+    "yearToDateMm": 171.3
+  }
 }

@@ -1037,11 +1037,17 @@
     const rows = loc.concat(fdays.map((f) => ({ date: f.date, mm: f.mm, id: '', file: true }))).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 7);
     const list = rows.length ? `<ul class="rm-list">${rows.map((e) => `<li>${esc(isoIL(e.date))} · <b>${n1(e.mm)}</b> מ"מ ${e.file ? '' : `<button type="button" class="rm-del" data-id="${e.id}" aria-label="מחיקה">${SVG_X}</button>`}</li>`).join('')}</ul>` : '';
     const ss = rainSeason();
+    const rep = rainFile && rainFile.reportedTotals;
+    const repRows = rep ? [
+      ['מתחילת החודש', rep.monthToDateMm],
+      ['מתחילת השנה', rep.yearToDateMm],
+    ].filter(([, mm]) => Number.isFinite(mm)) : [];
+    const reported = repRows.length ? `<p class="rm-note">לפי דיווח התחנה ל-${esc(isoIL(rep.asOf))}:</p><ul class="rm-list">${repRows.map(([period, mm]) => `<li>${period}: <b>${n1(mm)}</b> מ"מ</li>`).join('')}</ul>` : '';
     return `<details class="rm"${alertsEl.dataset.rmopen === '1' ? ' open' : ''}><summary>${SVG_DROP} גשם נמדד (תחנת שכן)${ss ? ` · העונה <b>${n1(ss.total)}</b> מ"מ` : ''} · לחץ להזנה</summary>
       <div class="rm-form"><label>תאריך <input type="date" id="rmDate" value="${isoLocal(-1)}" max="${isoLocal(0)}"></label>
       <label>מ"מ <input type="number" id="rmMm" min="0" step="0.1" inputmode="decimal" placeholder="10.2"></label>
       <button type="button" class="btn small primary" id="rmAdd">שמור</button></div>
-      <p class="rm-note">נמדד גובר על המודל בחישוב ההשקיה לאותו יום.${ss ? ` מצטבר העונה: ${n1(ss.total)} מ"מ (נכון ל-${esc(isoIL(ss.asOf))}, ועוד מה שהוזן אחרי).` : ''}</p>${list}</details>`;
+      <p class="rm-note">נמדד גובר על המודל בחישוב ההשקיה לאותו יום.${ss ? ` מצטבר העונה: ${n1(ss.total)} מ"מ (נכון ל-${esc(isoIL(ss.asOf))}, ועוד מה שהוזן אחרי).` : ''}</p>${reported}${list}</details>`;
   }
   function renderAlerts() {
     if (!alertsEl) return;
