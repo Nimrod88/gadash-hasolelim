@@ -13,8 +13,8 @@ header h1 { font-size: 22px; margin: 8px 0 4px; }
 .group { font-size: 15px; color: #6b675f; font-weight: 600; margin: 28px 0 10px; letter-spacing: 0.02em; }
 
 .hs-map { position: relative; background: #0e1512; border-radius: 8px; overflow: hidden; touch-action: none; }
-.hs-map svg { display: block; width: 100%; height: auto; aspect-ratio: 10430 / 8683; cursor: grab; user-select: none; }
-.hs-map svg:active { cursor: grabbing; }
+.hs-map > svg { display: block; width: 100%; height: auto; aspect-ratio: 10430 / 8683; cursor: grab; user-select: none; }
+.hs-map > svg:active { cursor: grabbing; }
 .hs-zoom { position: absolute; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 6px; }
 .hs-zoom button {
   min-width: 44px; min-height: 40px; padding: 4px 10px;
@@ -23,6 +23,22 @@ header h1 { font-size: 22px; margin: 8px 0 4px; }
   backdrop-filter: blur(2px);
 }
 .hs-attr { position: absolute; bottom: 6px; right: 6px; padding: 2px 8px; border-radius: 4px; background: rgba(0,0,0,0.55); color: rgba(255,255,255,0.85); font-size: 11px; line-height: 1.4; pointer-events: none; }
+/* מיקום חי: הסמן אינו חוסם לחיצה או גרירה במפה. */
+.hs-map #locbtn { display: grid; place-items: center; min-width: 44px; min-height: 44px; touch-action: manipulation; }
+#locbtn svg { pointer-events: none; }
+#locbtn[aria-pressed="true"] { background: #1559b7; border-color: #b5dbff; }
+#locbtn[data-follow="false"][aria-pressed="true"] { background: #143b69; border-style: dashed; }
+#locbtn:focus-visible, #locparcel:focus-visible { outline: 2px solid #9cd4ff; outline-offset: 2px; }
+.hs-loc-badge { position: absolute; right: 6px; bottom: 29px; max-width: calc(100% - 12px); pointer-events: none; z-index: 2; }
+#locstatus:not(:empty), #locparcel:not([hidden]) { box-sizing: border-box; max-width: 100%; padding: 5px 9px; border: 1px solid #c7dcfb; border-radius: 9px; background: #f4f9ff; color: #113866; font: inherit; font-size: 13px; line-height: 1.35; text-align: start; overflow-wrap: anywhere; }
+#locstatus:not(:empty) { display: block; }
+#locparcel:not([hidden]) { display: block; min-height: 40px; pointer-events: auto; cursor: pointer; touch-action: manipulation; text-decoration: underline; text-underline-offset: 3px; }
+.hs-loc-badge[data-parcel="true"] #locstatus { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; padding: 0; border: 0; white-space: nowrap; }
+.loc-accuracy { fill: #69b4ff; fill-opacity: .23; stroke: #3275bf; stroke-opacity: .75; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.loc-dot { fill: #1a73e8; stroke: #fff; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.loc-pulse { fill: #1a73e8; opacity: .26; transform-box: fill-box; transform-origin: center; animation: loc-pulse 2.2s ease-out infinite; }
+@keyframes loc-pulse { to { transform: scale(2.25); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .loc-pulse { animation: none; opacity: 0; } }
 .hs-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .hs-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid #ddd8cf; border-radius: 999px; background: #fff; color: #1c1a17; font: inherit; cursor: pointer; }
 .hs-chip i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
@@ -51,9 +67,9 @@ header h1 { font-size: 22px; margin: 8px 0 4px; }
 
 /* fullscreen map */
 .hs-map:fullscreen { border-radius: 0; }
-.hs-map:fullscreen svg { height: 100%; aspect-ratio: auto; }
+.hs-map:fullscreen > svg { height: 100%; aspect-ratio: auto; }
 .hs-map.fs-fallback { position: fixed; inset: 0; z-index: 999; border-radius: 0; }
-.hs-map.fs-fallback svg { height: 100%; aspect-ratio: auto; }
+.hs-map.fs-fallback > svg { height: 100%; aspect-ratio: auto; }
 
 /* buttons */
 .btn { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px; border: 1px solid #ddd8cf; border-radius: 8px; background: #fff; color: #1c1a17; font: inherit; font-size: 14px; cursor: pointer; }

@@ -1227,6 +1227,143 @@
   const parcelLayer = document.createElementNS(NS, 'g');
   tileLayer.setAttribute('pointer-events', 'none');
   svg.appendChild(tileLayer); svg.appendChild(parcelLayer);
+
+  // מיקום חי נשאר בזיכרון הדף בלבד. לא נכתב ליומן, לייצוא, לאחסון המקומי או לסנכרון.
+  const locBtn = document.getElementById('locbtn');
+  const locStatus = document.getElementById('locstatus');
+  const locParcel = document.getElementById('locparcel');
+  const userLocLayer = document.createElementNS(NS, 'g');
+  userLocLayer.id = 'userLocLayer';
+  userLocLayer.setAttribute('pointer-events', 'none');
+  userLocLayer.setAttribute('aria-hidden', 'true');
+  userLocLayer.setAttribute('visibility', 'hidden');
+  svg.appendChild(userLocLayer);
+  const locCircle = (cls) => {
+    const circle = document.createElementNS(NS, 'circle');
+    circle.setAttribute('class', cls); userLocLayer.appendChild(circle);
+    return circle;
+  };
+  const locAccuracy = locCircle('loc-accuracy'), locPulse = locCircle('loc-pulse'), locDot = locCircle('loc-dot');
+  const locPolygons = new Map();
+  const locRad = Math.PI / 180;
+  // מרכז היישוב, GeoNames 294844, להערכת מרחק בקו אווירי בלבד.
+  const locHome = { lat: 32.75090, lon: 35.23716 };
+  let locEnabled = false, locFollow = false, locWatch = null, locEpoch = 0, locFix = null;
+
+  function locDistanceKm(lat, lon) {
+    const a = Math.sin((lat - locHome.lat) * locRad / 2) ** 2 +
+      Math.cos(lat * locRad) * Math.cos(locHome.lat * locRad) * Math.sin((lon - locHome.lon) * locRad / 2) ** 2;
+    return Math.round(6371.0088 * 2 * Math.asin(Math.sqrt(Math.min(1, a))));
+  }
+  function setLocBadge(text, p) {
+    if (locStatus.textContent !== text) locStatus.textContent = text;
+    locParcel.parentElement.dataset.parcel = String(Boolean(p));
+    if (locParcel.textContent !== (p ? text : '')) locParcel.textContent = p ? text : '';
+    locParcel.hidden = !p;
+  }
+  function updateLocButton() {
+    locBtn.setAttribute('aria-pressed', String(locEnabled));
+    locBtn.dataset.follow = String(locFollow);
+    locBtn.title = !locEnabled ? 'המיקום שלי' : !locFollow && locFix && !locFix.outside ? 'מרכז במיקום שלי' : 'כבה מעקב מיקום';
+  }
+  function renderUserLocation() {
+    const visible = locFix && !locFix.outside;
+    userLocLayer.setAttribute('visibility', visible ? 'visible' : 'hidden');
+    if (!visible) return;
+    const { sx, sy, radius, accuracy, parcel } = locFix;
+    const rect = svg.getBoundingClientRect();
+    // גודל קבוע בפיקסלים גם כשמסך מלא משאיר שוליים סביב ה-viewBox.
+    const scale = Math.min(rect.width / view.w, rect.height / view.h);
+    const dotR = scale > 0 ? 6 / scale : view.w / 65;
+    userLocLayer.setAttribute('transform', `translate(${sx} ${sy})`);
+    locAccuracy.setAttribute('r', radius); locDot.setAttribute('r', dotR); locPulse.setAttribute('r', dotR);
+    const label = parcel && (getName(parcel) || getCrop27(parcel));
+    const place = parcel ? `אתה בחלקה ${parcel.n}${label ? ' · ' + label : ''}` : 'מחוץ לחלקות';
+    setLocBadge(`${place} (דיוק ±${Math.round(accuracy)} מ׳)`, parcel);
+  }
+  function centerOnLoc(resetZoom) {
+    if (!locFix || locFix.outside) return;
+    const w = resetZoom ? 1200 : view.w, h = w * (FULL.h / FULL.w);
+    const { sx, sy } = locFix;
+    const x = sx - w / 2, y = sy - h / 2;
+    if (!resetZoom && Math.hypot(x - view.x, y - view.y) < 1) { renderUserLocation(); return; }
+    view = { x, y, w, h };
+    renderMap();
+  }
+  function stopLocWatch() {
+    // לדפדפן עדיין עשויה להיות תשובה בתור אחרי clearWatch.
+    locEpoch++;
+    if (locWatch !== null) navigator.geolocation.clearWatch(locWatch);
+    locWatch = null;
+    locFix = null;
+    renderUserLocation();
+  }
+  function stopLocation(text = '') {
+    locEnabled = false; locFollow = false;
+    stopLocWatch(); updateLocButton(); setLocBadge(text, null);
+  }
+  function startLocWatch() {
+    if (!locEnabled || document.hidden || locWatch !== null) return;
+    const epoch = ++locEpoch;
+    const current = () => locEnabled && !document.hidden && locEpoch === epoch;
+    setLocBadge('מחפש מיקום…', null);
+    const onError = (err) => {
+      if (!current()) return;
+      if (err.code === 1) { stopLocation('אין הרשאת מיקום. אפשר לאשר אותה בהגדרות הדפדפן.'); return; }
+      locFix = null; renderUserLocation(); updateLocButton();
+      setLocBadge(err.code === 3 ? 'המיקום מתעכב. מנסה שוב…' : 'המיקום לא זמין כרגע. מנסה שוב…', null);
+    };
+    try {
+      locWatch = navigator.geolocation.watchPosition(({ coords }) => {
+        if (!current()) return;
+        const { latitude: lat, longitude: lon, accuracy } = coords;
+        if (![lat, lon, accuracy].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || accuracy < 0) { onError({ code: 2 }); return; }
+        const firstInRange = !locFix || locFix.outside;
+        const phi = Math.max(-85.05112878, Math.min(85.05112878, lat)) * locRad;
+        const sx = EARTH_R * lon * locRad - ORIGIN_X;
+        const sy = ORIGIN_Y_MAX - EARTH_R * Math.log(Math.tan(Math.PI / 4 + phi / 2));
+        const outside = sx < -500 || sx > W + 500 || sy < -500 || sy > H + 500;
+        if (outside) {
+          locFix = { outside }; renderUserLocation(); updateLocButton();
+          setLocBadge(`אתה מחוץ לאזור המפה (כ־${locDistanceKm(lat, lon)} ק״מ מהסוללים)`, null);
+          return;
+        }
+        const parcel = parcels.find((p) => {
+          if (!locPolygons.has(p.n)) locPolygons.set(p.n, polyPoints(p.d));
+          return insidePoly(sx, sy, locPolygons.get(p.n));
+        });
+        locFix = { sx, sy, accuracy, radius: accuracy / Math.cos(phi), parcel, outside };
+        updateLocButton();
+        if (locFollow) centerOnLoc(firstInRange); else renderUserLocation();
+      }, onError, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+    } catch (err) { stopLocation('לא ניתן להפעיל את המיקום במכשיר הזה.'); }
+  }
+  function suspendLocFollow() {
+    if (locEnabled && locFollow) { locFollow = false; updateLocButton(); }
+  }
+  locBtn.addEventListener('click', () => {
+    if (!navigator.geolocation) { setLocBadge('המכשיר לא תומך במיקום בדפדפן הזה.', null); return; }
+    if (!locEnabled) {
+      locEnabled = locFollow = true;
+      updateLocButton(); startLocWatch();
+    } else if (!locFollow && locFix && !locFix.outside) {
+      locFollow = true; updateLocButton(); centerOnLoc(true);
+    } else stopLocation();
+  });
+  locParcel.addEventListener('click', () => {
+    const p = locFix && locFix.parcel;
+    if (!p) return;
+    if (sel !== p.n) { sel = p.n; editing = false; renderMap(); renderCallout(); }
+    if (!isFs()) callout.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  function pauseLocation() {
+    if (locEnabled) { stopLocWatch(); setLocBadge('', null); }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pauseLocation(); else startLocWatch(); });
+  window.addEventListener('pagehide', pauseLocation);
+  window.addEventListener('pageshow', startLocWatch);
+  if ('ResizeObserver' in window) new ResizeObserver(renderUserLocation).observe(svg);
+
   const tileEls = new Map(); // key(base|z/x/y) -> {el, z, loaded, used}
   let tileTimer = null, tileTick = 0;
   function updateTiles() {
@@ -1309,6 +1446,7 @@
       <text x="0" y="${-view.w / 120}" font-size="${fs * 0.8}" fill="#ffffff" style="${halo}">1 ק"מ</text></g>`;
     svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
     parcelLayer.innerHTML = s;
+    renderUserLocation();
   }
 
   function expenseBlock(p) {
@@ -1630,6 +1768,7 @@
   }
 
   function zoom(f, cx, cy) {
+    suspendLocFollow();
     cx = cx === undefined ? view.x + view.w / 2 : cx;
     cy = cy === undefined ? view.y + view.h / 2 : cy;
     const w = Math.min(Math.max(view.w * f, MINW), FULL.w), h = w * (FULL.h / FULL.w);
@@ -1736,6 +1875,7 @@
     if (!ptrs.has(e.pointerId)) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.size >= 2 && pinch) {
+      suspendLocFollow();
       const cur = pinchState(), r = svg.getBoundingClientRect();
       const anchor = svgPt(pinch.mx, pinch.my);
       const w = Math.min(Math.max(view.w * (pinch.d / cur.d), MINW), FULL.w), h = w * (FULL.h / FULL.w);
@@ -1747,6 +1887,7 @@
     if (!drag || ptrs.size !== 1) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+    suspendLocFollow();
     drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
     const r = svg.getBoundingClientRect();
     view = { ...view, x: view.x - (dx / r.width) * view.w, y: view.y - (dy / r.width) * view.w };
@@ -1810,7 +1951,7 @@
   });
   document.getElementById('zin').addEventListener('click', () => zoom(0.6));
   document.getElementById('zout').addEventListener('click', () => zoom(1.6));
-  document.getElementById('zreset').addEventListener('click', () => { view = { ...FULL }; sel = null; editing = false; renderMap(); renderCallout(); });
+  document.getElementById('zreset').addEventListener('click', () => { suspendLocFollow(); view = { ...FULL }; sel = null; editing = false; renderMap(); renderCallout(); });
 
   function renderSeason() {
     const sec = document.getElementById('seasonSec');
