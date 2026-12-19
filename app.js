@@ -2,6 +2,9 @@
   'use strict';
   const D = window.PARCELS_DATA;
   const W = D.W, H = D.H, ORIGIN_X = D.ORIGIN_X, ORIGIN_Y_MAX = D.ORIGIN_Y_MAX, parcels = D.parcels;
+  const parcelByN = new Map(parcels.map((p) => [p.n, p]));
+  // שטח היסטורי משמש רק לחלוקת מסמכים קיימים; לא מציג חלקה שהוצאה מהיישום.
+  const archivedParcelAreas = new Map([[55, 2.3]]);
   const COLORS = { 'גד"ש': '#d9b44a', 'מטעים': '#5f9e6e', 'ירקות': '#e07b39', 'שונות': '#8b7fb8', 'לא מעובד': '#a8a4a6' };
   const BRANCH_LABEL = { 'גד"ש': 'גידולי שדה', 'מטעים': 'מטעים', 'ירקות': 'ירקות', 'שונות': 'שונות', 'לא מעובד': 'לא מעובד' };
   const BRANCHES = Object.keys(COLORS);
@@ -125,8 +128,8 @@
     if (Array.isArray(x.alloc)) { const a = x.alloc.find((y) => Number(y.n) === n); return a ? Number(a[field]) || 0 : 0; }
     const ps = Array.isArray(x.parcels) ? x.parcels.map(Number) : [];
     if (!ps.includes(n)) return 0;
-    const tot = ps.reduce((sum, k) => { const q = parcels.find((z) => z.n === k); return sum + (q ? q.dunam : 0); }, 0);
-    const me = parcels.find((z) => z.n === n);
+    const tot = ps.reduce((sum, k) => sum + (parcelByN.get(k)?.dunam ?? archivedParcelAreas.get(k) ?? 0), 0);
+    const me = parcelByN.get(n);
     return tot > 0 && me ? (Number(x[field]) || 0) * me.dunam / tot : 0;
   }
   const expShare = (x, n) => shareOf(x, n, 'amount');
@@ -371,7 +374,7 @@
   let hidden = [];
   let editing = false;
   let drag = null;
-  const centers = parcels.map((p) => bbox(p.d));
+  const centers = new Map(parcels.map((p) => [p.n, bbox(p.d)]));
   const total = parcels.reduce((s, p) => s + p.dunam, 0);
   const branches = BRANCHES.filter((b) => parcels.some((p) => p.branch === b));
 
@@ -397,7 +400,7 @@
     }
     let sx, sy;
     if (Math.abs(a) > 1e-6) { sx = cx / (3 * a); sy = cy / (3 * a); }
-    if (sx === undefined || !insidePoly(sx, sy, pts)) { const c = centers[p.n - 1]; sx = c.cx; sy = c.cy; }
+    if (sx === undefined || !insidePoly(sx, sy, pts)) { const c = centers.get(p.n); sx = c.cx; sy = c.cy; }
     const xm = sx + ORIGIN_X, ym = ORIGIN_Y_MAX - sy;
     const lon = (xm / EARTH_R) * 180 / Math.PI, lat = Math.atan(Math.sinh(ym / EARTH_R)) * 180 / Math.PI;
     return (llCache[p.n] = { lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 });
@@ -784,16 +787,17 @@
   // ---- הזמנות עבודה (log.orders, מסונכרן כמו שאר היומן) ----
   // הזמנה: {id, created, due, type, parcels:[n..], material, dose, who, note, status:'pending'|'done', doneAt?, cost?}
   const ordersOf = () => log.orders || (log.orders = []);
-  const ordParcels = (o) => o.parcels.map((n) => parcels.find((p) => p.n === n)).filter(Boolean);
+  const ordParcels = (o) => o.parcels.map((n) => parcelByN.get(Number(n))).filter(Boolean);
   const ordArea = (o) => ordParcels(o).reduce((s, p) => s + p.dunam, 0);
   const fmtD = (d) => (d ? isoIL(d) : '');
   function ordText(o) {
-    const ps = o.parcels.map((n) => { const nm = getName(parcels.find((p) => p.n === n) || {}); return nm ? `${n} (${nm})` : n; }).join(', ');
-    return [`הזמנת עבודה: ${o.type}`, `חלקות: ${ps} (${fmt(ordArea(o))} דונם)`, o.material ? `חומר: ${o.material}` : '', o.dose ? `מינון: ${o.dose}` : '', o.due ? `מועד רצוי: ${fmtD(o.due)}` : '', o.who ? `מבצע: ${o.who}` : '', o.note ? `הערה: ${o.note}` : '', (() => { const fp = parcels.find((p) => p.n === o.parcels[0]); return fp ? `ניווט לחלקה ${fp.n}:\nWaze: ${wazeUrl(fp)}\nGoogle Maps: ${gmapsUrl(fp)}` : ''; })()].filter(Boolean).join('\n');
+    const active = ordParcels(o);
+    const ps = active.map((p) => { const nm = getName(p); return nm ? `${p.n} (${nm})` : p.n; }).join(', ');
+    return [`הזמנת עבודה: ${o.type}`, `חלקות: ${ps} (${fmt(ordArea(o))} דונם)`, o.material ? `חומר: ${o.material}` : '', o.dose ? `מינון: ${o.dose}` : '', o.due ? `מועד רצוי: ${fmtD(o.due)}` : '', o.who ? `מבצע: ${o.who}` : '', o.note ? `הערה: ${o.note}` : '', (() => { const fp = active[0]; return fp ? `ניווט לחלקה ${fp.n}:\nWaze: ${wazeUrl(fp)}\nGoogle Maps: ${gmapsUrl(fp)}` : ''; })()].filter(Boolean).join('\n');
   }
   function ordCard(o) {
     const late = o.status === 'pending' && o.due && o.due < todayStr();
-    const ps = o.parcels.map((n) => `<button type="button" class="al-p" data-n="${n}">${n}</button>`).join('');
+    const ps = ordParcels(o).map((p) => `<button type="button" class="al-p" data-n="${p.n}">${p.n}</button>`).join('');
     const head = `<b>${esc(o.type)}</b> · ${fmt(ordArea(o))} דונם ${ps}`;
     const meta = [o.material ? `חומר: ${esc(o.material)}` : '', o.dose ? `מינון: ${esc(o.dose)}` : '', o.who ? `מבצע: ${esc(o.who)}` : '', o.note ? esc(o.note) : ''].filter(Boolean).join(' · ');
     if (o.status === 'done') return `<div class="ord done" data-id="${o.id}"><div>${head}</div><div class="ord-meta">בוצע ${fmtD(o.doneAt)}${o.cost ? ` · עלות ${fmtIls(o.cost)}` : ''}${meta ? ' · ' + meta : ''}</div><div class="ord-act"><button type="button" class="btn small" data-act="reopen">החזר לממתין</button></div></div>`;
@@ -804,14 +808,14 @@
   function renderOrders() {
     const el = document.getElementById('ordList');
     if (!el) return;
-    const all = ordersOf();
+    const all = ordersOf().filter((o) => ordParcels(o).length);
     const pend = all.filter((o) => o.status !== 'done').sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
     const done = all.filter((o) => o.status === 'done').sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
     el.innerHTML = (pend.length ? pend.map(ordCard).join('') : '<p class="mp-muted ord-empty">אין הזמנות ממתינות.</p>')
       + (done.length ? `<details class="acc"><summary>בוצעו (${done.length})</summary>${done.map(ordCard).join('')}</details>` : '');
   }
   function ordersBlock(p) {
-    const mine = ordersOf().filter((o) => o.status !== 'done' && o.parcels.includes(p.n));
+    const mine = ordersOf().filter((o) => o.status !== 'done' && ordParcels(o).includes(p));
     const lines = mine.map((o) => `<li>${esc(o.type)}${o.due ? ` · ${fmtD(o.due)}` : ''}${o.material ? ` · ${esc(o.material)}` : ''}${o.who ? ` · ${esc(o.who)}` : ''}</li>`).join('');
     return `<div class="ord-card"><b>${SVG_WR} הזמנות עבודה${mine.length ? ` (${mine.length} ממתינות)` : ''}</b>${lines ? `<ul>${lines}</ul>` : ' <span class="mp-muted">אין</span>'} <button type="button" class="btn small" id="ordForParcel">+ הזמנה לחלקה ${p.n}</button></div>`;
   }
@@ -829,7 +833,7 @@
     });
   }
   function reopenOrder(o) {
-    for (const k of Object.keys(log)) if (k !== 'orders' && k !== 'rain') log[k] = (log[k] || []).filter((e) => e.orderId !== o.id);
+    for (const p of ordParcels(o)) if (log[p.n]) log[p.n] = log[p.n].filter((e) => e.orderId !== o.id);
     o.status = 'pending'; delete o.doneAt; delete o.cost;
   }
   function afterOrderChange() { saveLog(); renderOrders(); renderSeason(); if (sel) renderCallout(); }
@@ -1471,7 +1475,7 @@
     for (const p of parcels) {
       if (isHiddenP(p)) continue;
       if (!(p.dunam >= 80 * (view.w / FULL.w) || sel === p.n)) continue;
-      const c = centers[p.n - 1];
+      const c = centers.get(p.n);
       const nm = getName(p);
       s += `<text x="${c.cx}" y="${c.cy}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" pointer-events="none" style="font-weight:700;${halo}">${p.n}</text>`;
       if (nm && view.w < FULL.w * 0.5)
@@ -1479,7 +1483,7 @@
     }
     for (const p of parcels) {
       if (isHiddenP(p) || !hasOpenScout(p.n)) continue;
-      const c = centers[p.n - 1], r = view.w / 170;
+      const c = centers.get(p.n), r = view.w / 170;
       s += `<circle cx="${c.cx}" cy="${c.cy - fs * 1.1}" r="${r}" fill="#e8590c" stroke="#fff" stroke-width="${r / 3}" pointer-events="none"/>`;
     }
     parcelLayer.innerHTML = s;
@@ -2105,7 +2109,7 @@
 
   function renderFact() {
     let t = `${parcels.length} חלקות, כ-${Math.round(total).toLocaleString('he-IL')} דונם`;
-    const nd = ndviData && ndviData.parcels ? Object.values(ndviData.parcels).filter((x) => x && x.ndvi != null && x.date).map((x) => x.date).sort() : [];
+    const nd = ndviData && ndviData.parcels ? parcels.map((p) => ndviData.parcels[p.n]).filter((x) => x && x.ndvi != null && x.date).map((x) => x.date).sort() : [];
     if (nd.length) t += ` · NDVI מ־${dateIL(new Date(nd[nd.length - 1] + 'T00:00:00'))}`;
     document.getElementById('fact').textContent = t;
   }
@@ -2211,7 +2215,7 @@
     const tot = list.reduce((t, x) => t + (Number(x.amount) || 0), 0), tons = inc ? list.reduce((t, x) => t + (Number(x.tons) || 0), 0) : 0;
     $('finTotals').textContent = list.length ? `${list.length} ${inc ? 'תעודות' : 'חשבוניות'} · סה״כ ${money(tot)}${inc ? ' · ' + fmt(tons) + ' טון' : ''}` : '';
     $('finList').innerHTML = list.length ? list.map((x) => {
-      const ps = Array.isArray(x.alloc) ? x.alloc.map((a) => a.n) : (x.parcels || []);
+      const ps = (Array.isArray(x.alloc) ? x.alloc.map((a) => a.n) : (x.parcels || [])).filter((n) => parcelByN.has(Number(n)));
       const d = x.date ? dateIL(new Date(x.date + 'T00:00:00')) : '';
       const sub = [d, inc ? x.crop : x.category, inc && x.tons ? fmt(Number(x.tons)) + ' טון' : '', ps.length ? 'חלקות ' + ps.join(', ') : '', (inc ? x.ticket : x.invoice) ? '#' + (inc ? x.ticket : x.invoice) : '', x.note].filter(Boolean).join(' · ');
       return `<div class="fin-row" data-id="${esc(x.id)}"><div><b>${esc((inc ? x.buyer : x.vendor) || '—')}</b></div><div class="fr-amt">${money(Number(x.amount) || 0)}</div><div class="fr-sub">${esc(sub)}</div>${cloud[x.id] ? `<button type="button" class="log-del fr-del" data-del="${esc(x.id)}" aria-label="מחק">${SVG_X}</button>` : ''}</div>`;

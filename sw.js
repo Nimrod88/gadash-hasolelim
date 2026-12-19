@@ -1,9 +1,9 @@
 // Service worker: precache למעטפת; קאש קודם לאריחים ולקבצים עם גרסה, רשת קודם ל-HTML ולנתונים.
 const TILE_CACHE = 'gadash-tiles-v1';
-const SHELL_CACHE = 'gadash-shell-v40';
+const SHELL_CACHE = 'gadash-shell-v41';
 const SHELL_ASSETS = [
   './', './index.html', './manifest.webmanifest',
-  './style.css?v=40', './parcels.js?v=40', './sync-config.js?v=40', './sync.js?v=40', './app.js?v=40',
+  './style.css?v=41', './parcels.js?v=41', './sync-config.js?v=41', './sync.js?v=41', './app.js?v=41',
 ];
 const SHELL_STATIC = new Set(SHELL_ASSETS.filter((path) => path.includes('?v=')).map((path) => new URL(path, self.registration.scope).href));
 const MAX_TILES = 1500;
