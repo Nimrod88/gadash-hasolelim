@@ -1024,32 +1024,44 @@
     const e = logOf('rain').find((x) => x.date === date); if (e) return e.mm;
     const f = rainFile && (rainFile.days || []).find((x) => x.date === date); return f ? f.mm : null;
   }
-  // מצטבר העונה: הבסיס מהקובץ (נכון לתאריך asOf) + גשם שהוזן ידנית אחריו
-  function rainSeason() {
-    if (!rainFile || !rainFile.season) return null;
-    const s = rainFile.season;
-    return { total: s.totalMm + logOf('rain').filter((x) => x.date > s.asOf).reduce((t, x) => t + (Number(x.mm) || 0), 0), asOf: s.asOf };
+  // אותה עדיפות כמו בחישוב ההשקיה: הזנה ידנית גוברת על קובץ התחנה לאותו תאריך.
+  function rainReadings() {
+    const byDate = new Map();
+    for (const x of logOf('rain')) if (!byDate.has(x.date)) byDate.set(x.date, x);
+    for (const x of rainFile?.days || []) if (!byDate.has(x.date)) byDate.set(x.date, { ...x, file: true });
+    return [...byDate.values()];
+  }
+  function rainSeason(readings) {
+    if (!rainFile?.season) return null;
+    const { asOf, totalMm } = rainFile.season;
+    // הבסיס כבר כולל את היום של asOf; מצרפים קריאה אחת לכל יום מאוחר יותר.
+    return totalMm + readings.reduce((total, { date, mm }) => {
+      const n = Number(mm);
+      return date > asOf && Number.isFinite(n) && n >= 0 ? total + n : total;
+    }, 0);
   }
   function addMeasuredRain(date, mm) {
     log.rain = logOf('rain').filter((x) => x.date !== date).concat([{ id: Date.now(), date, mm, src: 'תחנת שכן' }]);
     saveLog();
   }
   function rainMeasBlock() {
-    const loc = logOf('rain'), fdays = rainFile ? (rainFile.days || []).filter((f) => !loc.some((x) => x.date === f.date)) : [];
-    const rows = loc.concat(fdays.map((f) => ({ date: f.date, mm: f.mm, id: '', file: true }))).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 7);
+    const readings = rainReadings();
+    const rows = readings.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7);
     const list = rows.length ? `<ul class="rm-list">${rows.map((e) => `<li>${esc(isoIL(e.date))} · <b>${n1(e.mm)}</b> מ"מ ${e.file ? '' : `<button type="button" class="rm-del" data-id="${e.id}" aria-label="מחיקה">${SVG_X}</button>`}</li>`).join('')}</ul>` : '';
-    const ss = rainSeason();
+    const seasonTotal = rainSeason(readings);
     const rep = rainFile && rainFile.reportedTotals;
     const repRows = rep ? [
       ['מתחילת החודש', rep.monthToDateMm],
       ['מתחילת השנה', rep.yearToDateMm],
     ].filter(([, mm]) => Number.isFinite(mm)) : [];
-    const reported = repRows.length ? `<p class="rm-note">לפי דיווח התחנה ל-${esc(isoIL(rep.asOf))}:</p><ul class="rm-list">${repRows.map(([period, mm]) => `<li>${period}: <b>${n1(mm)}</b> מ"מ</li>`).join('')}</ul>` : '';
-    return `<details class="rm"${alertsEl.dataset.rmopen === '1' ? ' open' : ''}><summary>${SVG_DROP} גשם נמדד (תחנת שכן)${ss ? ` · העונה <b>${n1(ss.total)}</b> מ"מ` : ''} · לחץ להזנה</summary>
+    const reported = repRows.length ? `<details class="rm-station"${alertsEl.dataset.rmstation === '1' ? ' open' : ''}>
+      <summary>סיכומי התחנה</summary><p class="rm-note">לפי דיווח התחנה ל-${esc(isoIL(rep.asOf))}:</p>
+      <ul class="rm-list">${repRows.map(([period, mm]) => `<li>${period}: <b>${n1(mm)}</b> מ"מ</li>`).join('')}</ul></details>` : '';
+    return `<details class="rm"${alertsEl.dataset.rmopen === '1' ? ' open' : ''}><summary>${SVG_DROP} גשם נמדד (תחנת שכן)${seasonTotal !== null ? ` · העונה <b>${n1(seasonTotal)}</b> מ"מ` : ''} · לחץ להזנה</summary>
       <div class="rm-form"><label>תאריך <input type="date" id="rmDate" value="${isoLocal(-1)}" max="${isoLocal(0)}"></label>
       <label>מ"מ <input type="number" id="rmMm" min="0" step="0.1" inputmode="decimal" placeholder="10.2"></label>
       <button type="button" class="btn small primary" id="rmAdd">שמור</button></div>
-      <p class="rm-note">נמדד גובר על המודל בחישוב ההשקיה לאותו יום.${ss ? ` מצטבר העונה: ${n1(ss.total)} מ"מ (נכון ל-${esc(isoIL(ss.asOf))}, ועוד מה שהוזן אחרי).` : ''}</p>${reported}${list}</details>`;
+      <p class="rm-note">גשם נמדד גובר על המודל לחישוב ההשקיה. הזנה ידנית מחליפה את מדידת התחנה לאותו יום.</p>${list}${reported}</details>`;
   }
   function renderAlerts() {
     if (!alertsEl) return;
@@ -1082,12 +1094,17 @@
     alertsEl.innerHTML = `<details class="al-box${count ? ' has' : ''}"${open ? ' open' : ''}><summary>${SVG_BELL} מרכז התראות ומשימות היום${count ? ` <span class="al-count">${count}</span>` : ''}</summary><div class="al-body">${count ? '' : '<div class="al-row">אין התראות פעילות היום.</div>'}${parts.join('')}</div></details>`;
     alertsEl.querySelector('details').addEventListener('toggle', (e) => { if (e.target.classList.contains('al-box')) alertsEl.dataset.open = e.target.open ? '1' : '0'; });
     const rmEl = alertsEl.querySelector('.rm'); if (rmEl) rmEl.addEventListener('toggle', () => { alertsEl.dataset.rmopen = rmEl.open ? '1' : '0'; });
+    const stationEl = alertsEl.querySelector('.rm-station'); if (stationEl) stationEl.addEventListener('toggle', () => { alertsEl.dataset.rmstation = stationEl.open ? '1' : '0'; });
   }
   if (alertsEl) alertsEl.addEventListener('click', (e) => {
     const rmAdd = e.target.closest('#rmAdd');
     if (rmAdd) {
       const dt = document.getElementById('rmDate').value, mm = parseFloat(document.getElementById('rmMm').value);
-      if (dt && isFinite(mm) && mm >= 0 && mm < 400) { addMeasuredRain(dt, mm); alertsEl.dataset.rmopen = '1'; renderAlerts(); }
+      if (dt && isFinite(mm) && mm >= 0 && mm < 400) {
+        addMeasuredRain(dt, mm);
+        if (document.activeElement?.closest('.rm-form')) document.activeElement.blur();
+        alertsEl.dataset.rmopen = '1'; renderAlerts();
+      }
       return;
     }
     const rmDel = e.target.closest('.rm-del');
