@@ -344,6 +344,7 @@
   (function applySeed() {
     try {
       if (localStorage.getItem(SEED_KEY)) return;
+      let changed = false;
       for (const [n, yr] of Object.entries(SEED_OLIVES)) {
         const p = parcels.find((x) => x.n === Number(n));
         if (!p || !/זית/.test(p.crop)) continue;
@@ -358,8 +359,9 @@
             { year: 2027, crop: 'חיטה', src: 'עודכן ידנית - הזיתים עוקרו' },
             { year: yr, crop: p.crop, src: 'משרד החקלאות' },
           ];
+        changed = true;
       }
-      saveOverrides();
+      if (changed) saveOverrides();
       localStorage.setItem(SEED_KEY, '1');
     } catch (e) { /* storage blocked */ }
   })();
@@ -1225,8 +1227,10 @@
   const NS = 'http://www.w3.org/2000/svg';
   const tileLayer = document.createElementNS(NS, 'g');
   const parcelLayer = document.createElementNS(NS, 'g');
+  const scaleLayer = document.createElementNS(NS, 'g');
   tileLayer.setAttribute('pointer-events', 'none');
-  svg.appendChild(tileLayer); svg.appendChild(parcelLayer);
+  scaleLayer.setAttribute('pointer-events', 'none');
+  svg.appendChild(tileLayer); svg.appendChild(parcelLayer); svg.appendChild(scaleLayer);
 
   // מיקום חי נשאר בזיכרון הדף בלבד. לא נכתב ליומן, לייצוא, לאחסון המקומי או לסנכרון.
   const locBtn = document.getElementById('locbtn');
@@ -1413,11 +1417,32 @@
     }, 250);
   }
 
+  function renderScale() {
+    const fs = view.w / 110;
+    const halo = `paint-order:stroke;stroke:rgba(0,0,0,0.8);stroke-width:${fs / 4};stroke-linejoin:round`;
+    scaleLayer.innerHTML = `<g transform="translate(${view.x + view.w * 0.04} ${view.y + view.h * 0.96})">
+      <line x1="0" y1="0" x2="1000" y2="0" stroke="rgba(0,0,0,0.8)" stroke-width="${view.w / 180}"/>
+      <line x1="0" y1="0" x2="1000" y2="0" stroke="#ffffff" stroke-width="${view.w / 400}"/>
+      <text x="0" y="${-view.w / 120}" font-size="${fs * 0.8}" fill="#ffffff" style="${halo}">1 ק"מ</text></g>`;
+  }
+
+  function renderViewport() {
+    svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+    updateTiles();
+    renderScale();
+    renderUserLocation();
+  }
+  let moveRaf = 0;
+  function scheduleMoveRender() {
+    if (moveRaf) return;
+    moveRaf = requestAnimationFrame(() => { moveRaf = 0; renderViewport(); });
+  }
+
   function renderMap() {
+    if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
     const fs = view.w / 110;
     const halo = `paint-order:stroke;stroke:rgba(0,0,0,0.8);stroke-width:${fs / 4};stroke-linejoin:round`;
     let s = '';
-    updateTiles();
     for (const p of parcels) {
       if (isHiddenP(p)) continue;
       const isSel = sel === p.n;
@@ -1440,13 +1465,8 @@
       const c = centers[p.n - 1], r = view.w / 170;
       s += `<circle cx="${c.cx}" cy="${c.cy - fs * 1.1}" r="${r}" fill="#e8590c" stroke="#fff" stroke-width="${r / 3}" pointer-events="none"/>`;
     }
-    s += `<g transform="translate(${view.x + view.w * 0.04} ${view.y + view.h * 0.96})" pointer-events="none">
-      <line x1="0" y1="0" x2="1000" y2="0" stroke="rgba(0,0,0,0.8)" stroke-width="${view.w / 180}"/>
-      <line x1="0" y1="0" x2="1000" y2="0" stroke="#ffffff" stroke-width="${view.w / 400}"/>
-      <text x="0" y="${-view.w / 120}" font-size="${fs * 0.8}" fill="#ffffff" style="${halo}">1 ק"מ</text></g>`;
-    svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
     parcelLayer.innerHTML = s;
-    renderUserLocation();
+    renderViewport();
   }
 
   function expenseBlock(p) {
@@ -1848,7 +1868,7 @@
             saveScout();
           }
           saveOverrides();
-          renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason(); renderOrders(); renderFin(); renderAlerts();
+          renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason(); renderOrders(); renderOrdPicker(); renderFin(); renderFinPicker(); renderOps(); renderAlerts();
           alert('הנתונים יובאו בהצלחה');
         } else { alert('קובץ לא תקין'); }
       } catch (e) { alert('קובץ לא תקין'); }
@@ -1881,7 +1901,7 @@
       const w = Math.min(Math.max(view.w * (pinch.d / cur.d), MINW), FULL.w), h = w * (FULL.h / FULL.w);
       view = { x: anchor.x - ((cur.mx - r.left) / r.width) * w, y: anchor.y - ((cur.my - r.top) / r.height) * h, w, h };
       pinch = cur; if (drag) drag.moved = true; else drag = { x: 0, y: 0, moved: true };
-      renderMap();
+      scheduleMoveRender();
       return;
     }
     if (!drag || ptrs.size !== 1) return;
@@ -1891,13 +1911,21 @@
     drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
     const r = svg.getBoundingClientRect();
     view = { ...view, x: view.x - (dx / r.width) * view.w, y: view.y - (dy / r.width) * view.w };
-    renderMap();
+    scheduleMoveRender();
   });
   const endDrag = (e) => {
-    if (e && e.pointerId !== undefined) ptrs.delete(e.pointerId);
+    if (!ptrs.delete(e.pointerId)) return;
+    const wasPinch = !!pinch;
     if (ptrs.size < 2) pinch = null;
-    if (ptrs.size === 1) { const [p] = [...ptrs.values()]; if (drag) { drag.x = p.x; drag.y = p.y; } }
-    if (ptrs.size === 0) setTimeout(() => { drag = null; }, 0);
+    if (ptrs.size === 1) {
+      const [p] = [...ptrs.values()];
+      if (drag) { drag.x = p.x; drag.y = p.y; }
+      if (wasPinch) renderMap();
+    }
+    if (ptrs.size === 0) {
+      if (drag && drag.moved) renderMap();
+      setTimeout(() => { if (!ptrs.size) drag = null; }, 0);
+    }
   };
   // בחירת חלקה ב-pointerup: pointer capture מפנה את ה-click ל-svg ולכן click על path לא עבד
   svg.addEventListener('pointerup', (e) => {
@@ -1970,16 +1998,24 @@
         let planCells = '<td class="money">—</td><td class="money">—</td>';
         if (pl) {
           tot.planDunam += g.dunam; tot.planProfit += pl.profitDunam * g.dunam;
-          const gap = Math.round(profit / g.dunam) - pl.profitDunam;
-          planCells = `<td class="money">${fmtIls(pl.profitDunam)}</td><td class="money ${gap < 0 ? 'neg' : 'pos'}">${gap > 0 ? '+' : ''}${fmtIls(gap)}</td>`;
+          if (g.dunam > 0) {
+            const gap = Math.round(profit / g.dunam) - pl.profitDunam;
+            planCells = `<td class="money">${fmtIls(pl.profitDunam)}</td><td class="money ${gap < 0 ? 'neg' : 'pos'}">${gap > 0 ? '+' : ''}${fmtIls(gap)}</td>`;
+          } else {
+            planCells = `<td class="money">${fmtIls(pl.profitDunam)}</td><td class="money">—</td>`;
+          }
         }
-        return `<tr><td>${esc(c)}</td><td class="area">${fmt(g.dunam)}</td><td class="money">${fmtIls(g.cost)}<small>${fmtIls(g.cost / g.dunam)} לדונם</small></td><td class="money">${fmtIls(g.income)}${g.tons > 0 ? `<small>${(g.tons / g.dunam).toLocaleString('he-IL', { maximumFractionDigits: 2 })} ט'/דונם</small>` : ''}</td><td class="money ${profit < 0 ? 'neg' : 'pos'}">${fmtIls(profit)}<small>${fmtIls(Math.round(profit / g.dunam))} לדונם</small></td>${planCells}</tr>`;
+        const costPerD = g.dunam > 0 ? `<small>${fmtIls(g.cost / g.dunam)} לדונם</small>` : '';
+        const tonsPerD = g.tons > 0 && g.dunam > 0 ? `<small>${(g.tons / g.dunam).toLocaleString('he-IL', { maximumFractionDigits: 2 })} ט'/דונם</small>` : '';
+        const profPerD = g.dunam > 0 ? `<small>${fmtIls(Math.round(profit / g.dunam))} לדונם</small>` : '';
+        return `<tr><td>${esc(c)}</td><td class="area">${fmt(g.dunam)}</td><td class="money">${fmtIls(g.cost)}${costPerD}</td><td class="money">${fmtIls(g.income)}${tonsPerD}</td><td class="money ${profit < 0 ? 'neg' : 'pos'}">${fmtIls(profit)}${profPerD}</td>${planCells}</tr>`;
       });
       const tp = tot.income - tot.cost;
-      const totPlanCells = tot.planDunam
+      const totPlanCells = tot.planDunam > 0
         ? `<td class="money">${fmtIls(Math.round(tot.planProfit / tot.planDunam))}</td><td class="money">—</td>`
         : '<td class="money">—</td><td class="money">—</td>';
-      rows.push(`<tr class="tot"><td>סה״כ</td><td class="area">${fmt(tot.dunam)}</td><td class="money">${fmtIls(tot.cost)}</td><td class="money">${fmtIls(tot.income)}</td><td class="money ${tp < 0 ? 'neg' : 'pos'}">${fmtIls(tp)}<small>${fmtIls(Math.round(tp / tot.dunam))} לדונם</small></td>${totPlanCells}</tr>`);
+      const totPerD = tot.dunam > 0 ? `<small>${fmtIls(Math.round(tp / tot.dunam))} לדונם</small>` : '';
+      rows.push(`<tr class="tot"><td>סה״כ</td><td class="area">${fmt(tot.dunam)}</td><td class="money">${fmtIls(tot.cost)}</td><td class="money">${fmtIls(tot.income)}</td><td class="money ${tp < 0 ? 'neg' : 'pos'}">${fmtIls(tp)}${totPerD}</td>${totPlanCells}</tr>`);
       rowsEl.innerHTML = `<tr class="hdr"><td>גידול</td><td>דונם</td><td>הוצאות</td><td>הכנסות</td><td>רווח</td><td>צפי ₪/דונם</td><td>פער ₪/דונם</td></tr>` + rows.join('');
     } else {
       rowsEl.innerHTML = '<tr><td class="hint">עוד אין רשומות ביומן. ברגע שמתחילים לרשום פעולות והוצאות, מופיעה כאן טבלת תוכנית מול ביצוע.</td></tr>';
@@ -2010,7 +2046,7 @@
       <p class="caption">המספרים בתוכנית עדיין לא סופיים. שים לב: חיטה לגרעינים מופיעה בהפסד (−288 ₪ לדונם) ואילו תחמיץ ברווח (369 ₪).${(() => { const w = PLAN27.crops.find((r) => r.crop === 'חיטה'), sub = PLAN27.crops.filter((r) => r.sub && /חיטה/.test(r.crop)).reduce((t, r) => t + r.dunam, 0); return w && w.dunam !== sub ? ` סך החיטה בתוכנית ${fmt(w.dunam)} דונם, מתוכם ${fmt(sub)} מפורטים לפי סוג ו-${fmt(w.dunam - sub)} דונם ללא פירוט.` : ''; })()}</p>`;
     }
   }
-  function csvCell(v) { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function csvCell(v) { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function exportLogCsv() {
     const lines = [];
     lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa', 'תכשיר', 'קבוצת מנגנון', 'PHI (ימים)', 'שחרור עד', 'כמות מים (מ"ק)', 'זן'].map(csvCell).join(','));
@@ -2024,8 +2060,9 @@
     for (const c of Object.keys(byCrop).sort()) {
       const g = byCrop[c], profit = g.income - g.cost;
       const pl = planFor(c);
-      const gap = pl ? Math.round(profit / g.dunam) - pl.profitDunam : '';
-      lines.push([c, g.n, g.dunam.toFixed(1), g.cost, g.income, profit, Math.round(profit / g.dunam), pl ? pl.profitDunam : '', gap].join(','));
+      const perD = g.dunam > 0 ? Math.round(profit / g.dunam) : '';
+      const gap = pl && g.dunam > 0 ? perD - pl.profitDunam : '';
+      lines.push([c, g.n, g.dunam.toFixed(1), g.cost, g.income, profit, perD, pl ? pl.profitDunam : '', gap].map(csvCell).join(','));
     }
     lines.push('');
     lines.push(csvCell('חלקות, זנים ותתי-חלקות'));
@@ -2040,7 +2077,7 @@
     lines.push(csvCell('תוכנית 2027 (מקור: תכנית גד.ש 2027, 17.11.2026)'));
     lines.push(['גידול', 'דונם', 'תפוקה טון/דונם', 'מחיר \u20aa/טון', 'רווח צפוי \u20aa/דונם'].join(','));
     for (const r of PLAN27.crops)
-      lines.push([r.crop, r.dunam, r.yieldT ?? '', r.price ?? '', r.profitDunam].join(','));
+      lines.push([r.crop, r.dunam, r.yieldT ?? '', r.price ?? '', r.profitDunam].map(csvCell).join(','));
     const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -2077,7 +2114,7 @@
     for (const line of lines) {
       const t = line.trim();
       if (!t) continue;
-      const m = t.match(/^(\d{1,2})\s*[:,\-.]?\s*(.+)$/);
+      const m = t.match(/^(\d+)(?!\d)\s*[:,\-.]?\s*(.+)$/);
       const p = m && parcels.find((x) => x.n === Number(m[1]));
       if (!p) { errs.push(t); continue; }
       const mc = matchPlanCrop(m[2]);

@@ -1,10 +1,19 @@
-// Service worker: מטמון אריחי התצלום (cache-first) + מעטפת האפליקציה (רשת קודם, גיבוי מהמטמון).
+// Service worker: precache למעטפת; קאש קודם לאריחים ולקבצים עם גרסה, רשת קודם ל-HTML ולנתונים.
 const TILE_CACHE = 'gadash-tiles-v1';
-const SHELL_CACHE = 'gadash-shell-v37';
+const SHELL_CACHE = 'gadash-shell-v38';
+const SHELL_ASSETS = [
+  './', './index.html', './manifest.webmanifest',
+  './style.css?v=38', './parcels.js?v=38', './sync-config.js?v=38', './sync.js?v=38', './app.js?v=38',
+];
+const SHELL_STATIC = new Set(SHELL_ASSETS.filter((path) => path.includes('?v=')).map((path) => new URL(path, self.registration.scope).href));
 const MAX_TILES = 1500;
 const isTile = (u) => /(^|\.)arcgis(online)?\.com$/.test(u.hostname) && /\/tile\//.test(u.pathname);
 
-self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('install', (e) => e.waitUntil((async () => {
+  const cache = await caches.open(SHELL_CACHE);
+  await cache.addAll(SHELL_ASSETS.map((path) => new Request(new URL(path, self.registration.scope), { cache: 'reload' })));
+  await self.skipWaiting();
+})()));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('gadash-shell-') && k !== SHELL_CACHE) await caches.delete(k);
   await self.clients.claim();
@@ -35,13 +44,23 @@ self.addEventListener('fetch', (e) => {
   if (url.origin === location.origin) {
     e.respondWith((async () => {
       const cache = await caches.open(SHELL_CACHE);
+      const versioned = SHELL_STATIC.has(url.href);
+      if (versioned) {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+      }
       try {
-        const res = await fetch(req, { cache: 'reload' });
-        if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+        const res = await fetch(req, { cache: versioned ? 'reload' : 'no-cache' });
+        if (res && res.ok) await cache.put(req, res.clone()).catch(() => {});
         return res;
       } catch (err) {
         const hit = await cache.match(req);
-        return hit || Response.error();
+        if (hit) return hit;
+        if (req.mode === 'navigate') {
+          const fallback = await cache.match(new URL('./index.html', self.registration.scope));
+          if (fallback) return fallback;
+        }
+        return Response.error();
       }
     })());
   }

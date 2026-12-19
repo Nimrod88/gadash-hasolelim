@@ -119,28 +119,54 @@
     try {
       const tok = await token();
       diff();
-      // משיכה
-      const q = '/rest/v1/records?select=k,v,t,del,updated_at&order=updated_at.asc&limit=1000' + (meta.cursor ? '&updated_at=gte.' + encodeURIComponent(meta.cursor) : '');
-      const rows = await req(q, {}, tok) || [];
+      // דפדוף לפי (updated_at, k): שינוי בעמוד קודם לא מזיז את ההיסט של העמוד הבא.
+      // לא מקדמים את הסמן לפני שכל העמודים התקבלו והשינויים הוחלו.
+      const PAGE = 500, MAX_ROWS = 50000;
+      const since = meta.cursor;
+      const rows = [];
+      let after = null;
+      const filterValue = (value) => '"' + value.replace(/[\\"]/g, '\\$&') + '"';
+      for (;;) {
+        const params = new URLSearchParams({ select: 'k,v,t,del,updated_at', order: 'updated_at.asc,k.asc', limit: String(PAGE) });
+        if (since) params.set('updated_at', 'gte.' + since);
+        if (after) {
+          const ts = filterValue(after.updated_at), key = filterValue(after.k);
+          params.set('or', `(updated_at.gt.${ts},and(updated_at.eq.${ts},k.gt.${key}))`);
+        }
+        const page = await req('/rest/v1/records?' + params.toString(), {}, tok);
+        if (!Array.isArray(page)) throw new Error('תשובת סנכרון לא תקינה');
+        if (!page.length) break;
+        const last = page[page.length - 1];
+        if (rows.length + page.length > MAX_ROWS || (after && last.updated_at === after.updated_at && last.k === after.k))
+          throw new Error('משיכת הרשומות לא הושלמה');
+        rows.push(...page);
+        after = last;
+      }
       const changes = [];
+      const nextRecs = Object.assign(Object.create(null), meta.recs);
+      let localCrops = null;
       for (const r of rows) {
-        const m = meta.recs[r.k];
-        if (!meta.cursor || r.updated_at > meta.cursor) meta.cursor = r.updated_at;
+        const m = nextRecs[r.k];
         if (r.k === 'crops' && m && !m.del && !r.del && Array.isArray(r.v)) {
           // גידולים מותאמים: איחוד רשימות (לא מאבדים גידול שנוסף במכשיר אחר)
-          const loc = flatten().crops, u = Array.from(new Set(r.v.concat(loc)));
+          const loc = localCrops || flatten().crops, u = Array.from(new Set(r.v.concat(loc)));
           const same = canon(u) === canon(r.v);
-          meta.recs.crops = { t: same ? r.t : now(), h: hash(canon(u)), del: false, dirty: !same };
+          nextRecs.crops = { t: same ? r.t : now(), h: hash(canon(u)), del: false, dirty: !same };
           if (canon(u) !== canon(loc)) changes.push({ k: 'crops', v: u, del: false });
+          localCrops = u;
           continue;
         }
-        // התנגשות באותו t (הרצה ראשונה): המקומי נשאר ונדחף, כך שנתוני המשתמש לא נדרסים ע"י ברירות מחדל
+        // התנגשות באותו t: המקומי נשאר, כמו לפני השדרוג.
         if (!m || r.t > m.t) {
-          meta.recs[r.k] = { t: r.t, h: r.del ? '' : hash(canon(r.v)), del: !!r.del, dirty: false };
+          nextRecs[r.k] = { t: r.t, h: r.del ? '' : hash(canon(r.v)), del: !!r.del, dirty: false };
           changes.push({ k: r.k, v: r.v, del: !!r.del });
+          if (r.k === 'crops') localCrops = Array.isArray(r.v) && !r.del ? r.v : [];
         }
       }
-      if (changes.length) { saveMeta(); hooks.applyRemote(changes); }
+      if (changes.length) hooks.applyRemote(changes);
+      meta.recs = nextRecs;
+      meta.cursor = after ? after.updated_at : since;
+      saveMeta();
       // דחיפה
       const snap = flatten();
       const dk = dirtyKeys();
