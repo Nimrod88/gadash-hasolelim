@@ -271,6 +271,7 @@ header { position: relative; }
 /* גשם נמדד ידני */
 .rm { margin-top: 8px; background: #f4f8ee; border-radius: 8px; padding: 6px 10px; font-size: 13.5px; }
 .rm summary { cursor: pointer; font-weight: 600; }
+.rm-season-value { white-space: nowrap; }
 .rm-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 8px; }
 .rm-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #6b665c; }
 .rm-form input { font: inherit; padding: 5px 8px; border: 1px solid #ddd8cf; border-radius: 6px; width: 130px; }
