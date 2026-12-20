@@ -321,6 +321,7 @@
   const overrides = loadOverrides(); // { [n]: {name?, crop?, branch?, history?: [{year, crop}]} }
 
   function getName(p) { const o = overrides[p.n]; return (o && o.name) || ''; }
+  function displayName(p) { return p.label || String(p.n); }
   function getCrop(p) { const o = overrides[p.n]; return (o && o.crop) || p.crop; }
   function getBranch(p) { const o = overrides[p.n]; return (o && o.branch) || p.branch; }
   // גידול עונת 2027: למטעים (כרם/זית/אבוקדו) נתון המשרד תקף; לענפים שנתיים נתון המשרד הוא היסטוריית רוטציה בלבד - ממתין לשיוך של נמרוד
@@ -366,6 +367,34 @@
       }
       if (changed) saveOverrides();
       localStorage.setItem(SEED_KEY, '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
+  // תיקון חד-פעמי (20.12.2026, נמרוד): 201 מחולקת צפון-דרום; המפתחות הפנימיים נשמרים לרשומות קיימות, בתצוגה רק 201 צפון/דרום
+  const SEED_201_KEY = 'gadash-seed-201-v1';
+  (function applySeed201() {
+    try {
+      if (localStorage.getItem(SEED_201_KEY)) return;
+      const fixed = [[5, 'חיטה'], [26, 'אבטיח לגרעינים']];
+      for (const [n, crop] of fixed) {
+        const o = overrides[n] = overrides[n] || {};
+        o.crop = crop;
+        o.cropSrc = 'manual';
+        o.branch = 'גד"ש';
+        o.water = 'טפטוף';
+        delete o.name;
+        delete o.splits;
+        delete o.variety;
+        delete o.sowing;
+        delete o.germination;
+        delete o.emergence;
+        delete o.pheno;
+        delete o.phenoAt;
+        const older = Array.isArray(o.history) ? o.history.filter((h) => h && Number(h.year) !== 2027) : [];
+        o.history = [{ year: 2027, crop, src: 'עודכן ידנית - תיקון 201' }, ...older];
+      }
+      saveOverrides();
+      localStorage.setItem(SEED_201_KEY, '1');
     } catch (e) { /* storage blocked */ }
   })();
 
@@ -521,7 +550,7 @@
     const rel = (e) => { const phi = Number(e.phi); if (!(phi > 0) || !e.date) return ''; const d = new Date(e.date + 'T00:00:00'); d.setDate(d.getDate() + phi); return dateIL(d); };
     let host = document.getElementById('printView'); if (!host) { host = document.createElement('div'); host.id = 'printView'; document.body.appendChild(host); }
     host.innerHTML = `<div class="pv-bar"><button type="button" class="btn primary" id="pvPrint">${SVG_PRINT} הדפס / שמור כ-PDF</button><button type="button" class="btn" id="pvClose">סגור</button></div>
-      <div class="pv-doc"><h1>דוח ריסוסים · חלקה ${p.n}${nm ? ' · ' + esc(nm) : ''}</h1>
+      <div class="pv-doc"><h1>דוח ריסוסים · חלקה ${esc(displayName(p))}${nm ? ' · ' + esc(nm) : ''}</h1>
       <p>קיבוץ הסוללים · גידול: <b>${esc(crop || 'לא צוין')}</b>${(overrides[p.n] && overrides[p.n].variety) ? ' · זן: <b>' + esc(overrides[p.n].variety) + '</b>' : ''} · שטח: <b>${fmt(p.dunam)} דונם</b> · הופק ב-${esc(dateIL(new Date()))}</p>
       ${rows.length ? `<table class="pv-t"><thead><tr><th>תאריך</th><th>פעולה</th><th>תכשיר</th><th>קבוצת מנגנון (MOA)</th><th>מינון / הערה</th><th>PHI (ימים)</th><th>תאריך שחרור</th></tr></thead><tbody>${rows.map((e) => `<tr><td>${esc(isoIL(e.date))}</td><td>${esc(e.op || '')}</td><td>${esc(e.chem || '')}</td><td>${esc(e.moa || '')}</td><td>${esc(e.note || '')}</td><td>${e.phi ? esc(e.phi) : ''}</td><td>${esc(rel(e))}</td></tr>`).join('')}</tbody></table>` : '<p>לא נרשמו ריסוסים בחלקה זו.</p>'}
       <p class="pv-foot">נוצר מיומן הגידול של גד״ש נטופה. הנתונים כפי שהוזנו על ידי המשתמש.</p></div>`;
@@ -622,7 +651,7 @@
 
   // ---- תתי-חלקות / כמה זנים (ov[n].splits = [{id,label,dunam,crop,variety}]) ----
   const subsOf = (p) => { const o = overrides[p.n]; return o && Array.isArray(o.splits) ? o.splits.filter((s) => s && s.id) : []; };
-  const subTag = (p, s, i) => `${p.n}${s.label || ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח'][i] || i + 1}`;
+  const subTag = (p, s, i) => `${displayName(p)}${p.label ? ' ' : ''}${s.label || ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח'][i] || i + 1}`;
   // פילוח דונם לפי גידול: כל תת-חלקה לפי הגידול שלה; מה שלא פוצל נשאר בגידול הראשי
   function cropShares(p) {
     const main = getCrop27(p), subs = subsOf(p);
@@ -764,7 +793,7 @@
   }
   function rotText(p, crop, v) {
     const when = v.last.approx ? `${v.last.year} (שנה משוערת לפי עדכון ${v.last.src})` : `${v.last.year} (${v.last.src})`;
-    return `חוק מחזור זרעים: ${crop} בחלקה ${p.n}. ${v.last.crop} נרשם בה ב-${when}, הפסקה של ${Math.max(0, v.gap)} שנים בלבד. הכלל: ${v.rule.minBreakYears} שנים לפחות בין שתילות${v.rule.reason ? ', ' + v.rule.reason : ''}. מועד מוקדם מותר: ${v.ok}.`;
+    return `חוק מחזור זרעים: ${crop} בחלקה ${displayName(p)}. ${v.last.crop} נרשם בה ב-${when}, הפסקה של ${Math.max(0, v.gap)} שנים בלבד. הכלל: ${v.rule.minBreakYears} שנים לפחות בין שתילות${v.rule.reason ? ', ' + v.rule.reason : ''}. מועד מוקדם מותר: ${v.ok}.`;
   }
   let rotNotice = null; // {n, texts, prev:{crop,cropSrc}}: אזהרה אחרי שיוך, עם ביטול
   function assignCrop(p, crop, src) {
@@ -792,12 +821,12 @@
   const fmtD = (d) => (d ? isoIL(d) : '');
   function ordText(o) {
     const active = ordParcels(o);
-    const ps = active.map((p) => { const nm = getName(p); return nm ? `${p.n} (${nm})` : p.n; }).join(', ');
-    return [`הזמנת עבודה: ${o.type}`, `חלקות: ${ps} (${fmt(ordArea(o))} דונם)`, o.material ? `חומר: ${o.material}` : '', o.dose ? `מינון: ${o.dose}` : '', o.due ? `מועד רצוי: ${fmtD(o.due)}` : '', o.who ? `מבצע: ${o.who}` : '', o.note ? `הערה: ${o.note}` : '', (() => { const fp = active[0]; return fp ? `ניווט לחלקה ${fp.n}:\nWaze: ${wazeUrl(fp)}\nGoogle Maps: ${gmapsUrl(fp)}` : ''; })()].filter(Boolean).join('\n');
+    const ps = active.map((p) => { const nm = getName(p); return nm ? `${displayName(p)} (${nm})` : displayName(p); }).join(', ');
+    return [`הזמנת עבודה: ${o.type}`, `חלקות: ${ps} (${fmt(ordArea(o))} דונם)`, o.material ? `חומר: ${o.material}` : '', o.dose ? `מינון: ${o.dose}` : '', o.due ? `מועד רצוי: ${fmtD(o.due)}` : '', o.who ? `מבצע: ${o.who}` : '', o.note ? `הערה: ${o.note}` : '', (() => { const fp = active[0]; return fp ? `ניווט לחלקה ${displayName(fp)}:\nWaze: ${wazeUrl(fp)}\nGoogle Maps: ${gmapsUrl(fp)}` : ''; })()].filter(Boolean).join('\n');
   }
   function ordCard(o) {
     const late = o.status === 'pending' && o.due && o.due < todayStr();
-    const ps = ordParcels(o).map((p) => `<button type="button" class="al-p" data-n="${p.n}">${p.n}</button>`).join('');
+    const ps = ordParcels(o).map((p) => `<button type="button" class="al-p" data-n="${p.n}">${esc(displayName(p))}</button>`).join('');
     const head = `<b>${esc(o.type)}</b> · ${fmt(ordArea(o))} דונם ${ps}`;
     const meta = [o.material ? `חומר: ${esc(o.material)}` : '', o.dose ? `מינון: ${esc(o.dose)}` : '', o.who ? `מבצע: ${esc(o.who)}` : '', o.note ? esc(o.note) : ''].filter(Boolean).join(' · ');
     if (o.status === 'done') return `<div class="ord done" data-id="${o.id}"><div>${head}</div><div class="ord-meta">בוצע ${fmtD(o.doneAt)}${o.cost ? ` · עלות ${fmtIls(o.cost)}` : ''}${meta ? ' · ' + meta : ''}</div><div class="ord-act"><button type="button" class="btn small" data-act="reopen">החזר לממתין</button></div></div>`;
@@ -817,7 +846,7 @@
   function ordersBlock(p) {
     const mine = ordersOf().filter((o) => o.status !== 'done' && ordParcels(o).includes(p));
     const lines = mine.map((o) => `<li>${esc(o.type)}${o.due ? ` · ${fmtD(o.due)}` : ''}${o.material ? ` · ${esc(o.material)}` : ''}${o.who ? ` · ${esc(o.who)}` : ''}</li>`).join('');
-    return `<div class="ord-card"><b>${SVG_WR} הזמנות עבודה${mine.length ? ` (${mine.length} ממתינות)` : ''}</b>${lines ? `<ul>${lines}</ul>` : ' <span class="mp-muted">אין</span>'} <button type="button" class="btn small" id="ordForParcel">+ הזמנה לחלקה ${p.n}</button></div>`;
+    return `<div class="ord-card"><b>${SVG_WR} הזמנות עבודה${mine.length ? ` (${mine.length} ממתינות)` : ''}</b>${lines ? `<ul>${lines}</ul>` : ' <span class="mp-muted">אין</span>'} <button type="button" class="btn small" id="ordForParcel">+ הזמנה לחלקה ${esc(displayName(p))}</button></div>`;
   }
   function markDone(o, date, cost, phi) {
     o.status = 'done'; o.doneAt = date; if (cost > 0) o.cost = cost; else delete o.cost;
@@ -845,7 +874,7 @@
     const fam = new Map();
     for (const p of parcels) { const f = cropFam(p); if (f) { const e = fam.get(f.key) || { color: f.color, ns: [] }; e.ns.push(p.n); fam.set(f.key, e); } }
     document.getElementById('ordCrops').innerHTML = [...fam.entries()].map(([k, e]) => { const all = e.ns.every((n) => ordSel.includes(n)); return `<button type="button" class="hs-chip ord-crop" data-crop="${esc(k)}" data-off="${!all}"><i style="background:${e.color}"></i>${esc(k)} (${e.ns.length})</button>`; }).join('');
-    grid.innerHTML = parcels.map((p) => `<button type="button" class="ord-n${ordSel.includes(p.n) ? ' on' : ''}" data-n="${p.n}" title="${fmt(p.dunam)} דונם">${p.n}</button>`).join('');
+    grid.innerHTML = parcels.map((p) => `<button type="button" class="ord-n${p.label ? ' wide' : ''}${ordSel.includes(p.n) ? ' on' : ''}" data-n="${p.n}" title="${fmt(p.dunam)} דונם">${esc(displayName(p))}</button>`).join('');
     const area = ordSel.reduce((t, n) => t + ((parcels.find((p) => p.n === n) || {}).dunam || 0), 0);
     document.getElementById('ordSum').innerHTML = ordSel.length ? `נבחרו <b>${ordSel.length}</b> חלקות · <b>${fmt(area)}</b> דונם` : 'לא נבחרו חלקות. לחץ על מספרי חלקות או על גידול';
   }
@@ -1073,7 +1102,7 @@
     if (ae && ae.tagName === 'INPUT' && alertsEl.contains(ae)) return;
     const d = alertData();
     const t = wxToday();
-    const chip = (n) => `<button type="button" class="al-p" data-n="${n}">${n}</button>`;
+    const chip = (n) => { const p = parcelByN.get(Number(n)); return `<button type="button" class="al-p" data-n="${n}">${esc(p ? displayName(p) : String(n))}</button>`; };
     const parts = [];
     if (t) {
       const stale = wxStaleDays();
@@ -1303,7 +1332,7 @@
     userLocLayer.setAttribute('transform', `translate(${sx} ${sy})`);
     locAccuracy.setAttribute('r', radius); locDot.setAttribute('r', dotR); locPulse.setAttribute('r', dotR);
     const label = parcel && (getName(parcel) || getCrop27(parcel));
-    const place = parcel ? `אתה בחלקה ${parcel.n}${label ? ' · ' + label : ''}` : 'מחוץ לחלקות';
+    const place = parcel ? `אתה בחלקה ${displayName(parcel)}${label ? ' · ' + label : ''}` : 'מחוץ לחלקות';
     setLocBadge(`${place} (דיוק ±${Math.round(accuracy)} מ׳)`, parcel);
   }
   function centerOnLoc(resetZoom) {
@@ -1477,7 +1506,7 @@
       if (!(p.dunam >= 80 * (view.w / FULL.w) || sel === p.n)) continue;
       const c = centers.get(p.n);
       const nm = getName(p);
-      s += `<text x="${c.cx}" y="${c.cy}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" pointer-events="none" style="font-weight:700;${halo}">${p.n}</text>`;
+      s += `<text x="${c.cx}" y="${c.cy}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" pointer-events="none" style="font-weight:700;${halo}">${esc(displayName(p))}</text>`;
       if (nm && view.w < FULL.w * 0.5)
         s += `<text x="${c.cx}" y="${c.cy + fs * 1.15}" font-size="${fs * 0.85}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" pointer-events="none" style="${halo}">${esc(nm)}</text>`;
     }
@@ -1534,7 +1563,7 @@
       if (a && a.st) status = `${esc(a.st.stage)}${a.st.critical ? ' <span class="ag-flag">⚠ חלון קריטי</span>' : ''}`;
       else if (a) status = `<span class="mp-muted">${esc(a.note || 'אין שלב תואם כרגע')}</span>`;
     } catch (e) { /* ignore */ }
-    mapPop.innerHTML = `<div class="mp-head"><b>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''}</b><button type="button" class="mp-x" aria-label="סגור">${SVG_X}</button></div>
+    mapPop.innerHTML = `<div class="mp-head"><b>חלקה ${esc(displayName(p))}${nm ? ` · ${esc(nm)}` : ''}</b><button type="button" class="mp-x" aria-label="סגור">${SVG_X}</button></div>
       <div class="mp-kv"><span>גידול</span><b>${crop ? esc(crop) : '<i class="unc">טרם שויך</i>'}</b></div>
       <div class="mp-kv"><span>שטח</span><b>${fmt(p.dunam)} דונם</b></div>
       <div class="mp-kv"><span>ענף</span><b>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</b></div>
@@ -1566,10 +1595,11 @@
     if (!editing) {
       const ov = overrides[p.n] || {};
       const ministryItems = [
-        ['גידול (משרד)', p.crop],
-        ['ענף (משרד)', BRANCH_LABEL[p.branch] || p.branch],
+        [p.corrected ? 'גידול' : 'גידול (משרד)', p.crop],
+        [p.corrected ? 'ענף' : 'ענף (משרד)', BRANCH_LABEL[p.branch] || p.branch],
         ['שטח', `${fmt(p.dunam)} דונם`],
-        ['השקיה (משרד)', p.water || 'לא צוין'],
+        [p.corrected ? 'השקיה' : 'השקיה (משרד)', p.water || 'לא צוין'],
+        ...(p.corrected ? [['תיקון גבול ידני', '20.12.2026 · חלוקת 201 צפון–דרום']] : []),
         ...(ov.water ? [['השקיה נוכחית', `${ov.water} · עודכן ידנית`]] : []),
         ['כיסוי', p.cover || 'לא צוין'],
         ['סוג חלקה', p.ptype || 'לא צוין'],
@@ -1600,7 +1630,7 @@
       callout.innerHTML = `
         ${phiBanner(p)}
         <div class="id-head">
-          <h2>חלקה ${p.n}${nm ? ` · ${esc(nm)}` : ''} <span class="id-area">· ${fmt(p.dunam)} דונם</span></h2>
+          <h2>חלקה ${esc(displayName(p))}${nm ? ` · ${esc(nm)}` : ''} <span class="id-area">· ${fmt(p.dunam)} דונם</span></h2>
           <button type="button" class="btn" id="editBtn">${SVG_EDIT} עריכה</button>
         </div>
         ${crop27
@@ -1736,7 +1766,7 @@
           <td><button type="button" class="btn small danger h-del" data-i="${i}" title="מחיקה" aria-label="מחיקה">${SVG_X}</button></td>
         </tr>`).join('');
       callout.innerHTML = `
-        <div class="id-head"><h2>עריכת חלקה ${p.n}</h2></div>
+        <div class="id-head"><h2>עריכת חלקה ${esc(displayName(p))}</h2></div>
         <label class="fld">שם החלקה (אצלך)
           <input type="text" id="f-name" value="${esc(nm)}" placeholder="למשל: החלקה מעל הבריכה"></label>
         <label class="fld">גידול נוכחי
@@ -1802,7 +1832,7 @@
   function renderRows() {
     rows.innerHTML = parcels.map((p) => {
       const nm = getName(p);
-      return `<tr data-n="${p.n}"><td class="num">${p.n}</td><td>${getCrop27(p) ? esc(getCrop27(p)) : '<span class="unc">טרם שויך</span>'}${nm ? `<span class="rname">${esc(nm)}</span>` : ''}${(overrides[p.n] && overrides[p.n].variety) ? `<span class="rname">זן: ${esc(overrides[p.n].variety)}</span>` : ''}</td><td>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</td><td class="area">${fmt(p.dunam)} דונם</td></tr>`
+      return `<tr data-n="${p.n}"><td class="num">${esc(displayName(p))}</td><td>${getCrop27(p) ? esc(getCrop27(p)) : '<span class="unc">טרם שויך</span>'}${nm ? `<span class="rname">${esc(nm)}</span>` : ''}${(overrides[p.n] && overrides[p.n].variety) ? `<span class="rname">זן: ${esc(overrides[p.n].variety)}</span>` : ''}</td><td>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</td><td class="area">${fmt(p.dunam)} דונם</td></tr>`
         + subsOf(p).map((s, i) => `<tr class="subrow" data-n="${p.n}"><td class="num">${esc(subTag(p, s, i))}</td><td>${esc((s.crop && s.crop.trim()) || getCrop27(p) || 'טרם שויך')}${s.variety ? `<span class="rname">זן: ${esc(s.variety)}</span>` : ''}</td><td></td><td class="area">${fmt(Number(s.dunam) || 0)} דונם</td></tr>`).join('');
     }).join('');
     try { const q = document.getElementById('rowSearch'); if (q && q.value) q.dispatchEvent(new Event('input')); } catch (e) { /* ignore */ }
@@ -2073,7 +2103,7 @@
     lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa', 'תכשיר', 'קבוצת מנגנון', 'PHI (ימים)', 'שחרור עד', 'כמות מים (מ"ק)', 'זן'].map(csvCell).join(','));
     for (const p of parcels)
       for (const e of logOf(p.n).slice().sort((a, b) => a.date.localeCompare(b.date)))
-        lines.push([p.n, getName(p), getCrop27(p) || UNASSIGNED, BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || '', e.chem || '', e.moa || '', e.phi || '', (Number(e.phi) > 0 && e.date) ? (() => { const r = new Date(e.date + 'T00:00:00'); r.setDate(r.getDate() + Number(e.phi)); return r.toLocaleDateString('en-CA'); })() : '', e.waterM3 || '', (overrides[p.n] && overrides[p.n].variety) || ''].map(csvCell).join(','));
+        lines.push([displayName(p), getName(p), getCrop27(p) || UNASSIGNED, BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || '', e.chem || '', e.moa || '', e.phi || '', (Number(e.phi) > 0 && e.date) ? (() => { const r = new Date(e.date + 'T00:00:00'); r.setDate(r.getDate() + Number(e.phi)); return r.toLocaleDateString('en-CA'); })() : '', e.waterM3 || '', (overrides[p.n] && overrides[p.n].variety) || ''].map(csvCell).join(','));
     lines.push('');
     lines.push(csvCell('סיכום לפי גידול - תוכנית מול ביצוע'));
     lines.push(['גידול', 'חלקות', 'דונם', 'הוצאות \u20aa', 'הכנסות \u20aa', 'רווח \u20aa', 'רווח לדונם \u20aa', 'צפי 2027 \u20aa/דונם', 'פער \u20aa/דונם'].join(','));
@@ -2090,9 +2120,9 @@
     lines.push(['חלקה', 'שם', 'גידול', 'זן', 'דונם', 'תת-חלקה', 'תת-גידול', 'תת-זן', 'תת-דונם'].map(csvCell).join(','));
     for (const p of parcels) {
       const o = overrides[p.n] || {}, subs = subsOf(p);
-      if (!o.variety && !subs.length && !getName(p)) continue;
-      lines.push([p.n, getName(p), getCrop27(p) || UNASSIGNED, o.variety || '', p.dunam, '', '', '', ''].map(csvCell).join(','));
-      subs.forEach((s, i) => lines.push([p.n, '', '', '', '', subTag(p, s, i), s.crop || '', s.variety || '', s.dunam ?? ''].map(csvCell).join(',')));
+      if (!o.variety && !subs.length && !getName(p) && !p.label) continue;
+      lines.push([displayName(p), getName(p), getCrop27(p) || UNASSIGNED, o.variety || '', p.dunam, '', '', '', ''].map(csvCell).join(','));
+      subs.forEach((s, i) => lines.push([displayName(p), '', '', '', '', subTag(p, s, i), s.crop || '', s.variety || '', s.dunam ?? ''].map(csvCell).join(',')));
     }
     lines.push('');
     lines.push(csvCell('תוכנית 2027 (מקור: תכנית גד.ש 2027, 17.11.2026)'));
@@ -2135,9 +2165,10 @@
     for (const line of lines) {
       const t = line.trim();
       if (!t) continue;
-      const m = t.match(/^(\d+)(?!\d)\s*[:,\-.]?\s*(.+)$/);
-      const p = m && parcels.find((x) => x.n === Number(m[1]));
-      if (!p) { errs.push(t); continue; }
+      const labeled = parcels.filter((x) => x.label && t.startsWith(x.label)).sort((a, b) => b.label.length - a.label.length)[0];
+      const m = labeled ? [t, labeled.label, t.slice(labeled.label.length).replace(/^\s*[:,\-.]?\s*/, '')] : t.match(/^(\d+)(?!\d)\s*[:,\-.]?\s*(.+)$/);
+      const p = labeled || (m && parcels.find((x) => x.n === Number(m[1])));
+      if (!p || !m[2]) { errs.push(t); continue; }
       const mc = matchPlanCrop(m[2]);
       if (!mc || mc.ambiguous) { errs.push(t); continue; }
       const o = overrides[p.n] = overrides[p.n] || {};
@@ -2191,7 +2222,7 @@
     const fam = new Map();
     for (const p of parcels) { const f = cropFam(p); if (f) { const e = fam.get(f.key) || { color: f.color, ns: [] }; e.ns.push(p.n); fam.set(f.key, e); } }
     $('fCrops2').innerHTML = [...fam.entries()].map(([k, e]) => `<button type="button" class="hs-chip ord-crop" data-crop="${esc(k)}" data-off="${!e.ns.every((n) => ns.includes(n))}"><i style="background:${e.color}"></i>${esc(k)} (${e.ns.length})</button>`).join('');
-    $('fGrid').innerHTML = parcels.map((p) => `<button type="button" class="ord-n${ns.includes(p.n) ? ' on' : ''}" data-n="${p.n}" title="${fmt(p.dunam)} דונם">${p.n}</button>`).join('');
+    $('fGrid').innerHTML = parcels.map((p) => `<button type="button" class="ord-n${p.label ? ' wide' : ''}${ns.includes(p.n) ? ' on' : ''}" data-n="${p.n}" title="${fmt(p.dunam)} דונם">${esc(displayName(p))}</button>`).join('');
     const area = ns.reduce((t, n) => t + ((parcels.find((p) => p.n === n) || {}).dunam || 0), 0);
     $('fSum').innerHTML = ns.length ? `נבחרו <b>${ns.length}</b> חלקות · <b>${fmt(area)}</b> דונם` : 'לא נבחרו חלקות. לחץ על מספרי חלקות או על גידול';
   }
@@ -2217,7 +2248,7 @@
     $('finList').innerHTML = list.length ? list.map((x) => {
       const ps = (Array.isArray(x.alloc) ? x.alloc.map((a) => a.n) : (x.parcels || [])).filter((n) => parcelByN.has(Number(n)));
       const d = x.date ? dateIL(new Date(x.date + 'T00:00:00')) : '';
-      const sub = [d, inc ? x.crop : x.category, inc && x.tons ? fmt(Number(x.tons)) + ' טון' : '', ps.length ? 'חלקות ' + ps.join(', ') : '', (inc ? x.ticket : x.invoice) ? '#' + (inc ? x.ticket : x.invoice) : '', x.note].filter(Boolean).join(' · ');
+      const sub = [d, inc ? x.crop : x.category, inc && x.tons ? fmt(Number(x.tons)) + ' טון' : '', ps.length ? 'חלקות ' + ps.map((n) => displayName(parcelByN.get(Number(n)))).join(', ') : '', (inc ? x.ticket : x.invoice) ? '#' + (inc ? x.ticket : x.invoice) : '', x.note].filter(Boolean).join(' · ');
       return `<div class="fin-row" data-id="${esc(x.id)}"><div><b>${esc((inc ? x.buyer : x.vendor) || '—')}</b></div><div class="fr-amt">${money(Number(x.amount) || 0)}</div><div class="fr-sub">${esc(sub)}</div>${cloud[x.id] ? `<button type="button" class="log-del fr-del" data-del="${esc(x.id)}" aria-label="מחק">${SVG_X}</button>` : ''}</div>`;
     }).join('') : `<p class="fin-empty">${inc ? 'עדיין אין תעודות שקילה.' : 'עדיין אין חשבוניות.'} לחץ על "+" למעלה כדי להוסיף.</p>`;
     let st = null; try { st = window.GadashSync && window.GadashSync.enabled ? window.GadashSync.status() : null; } catch (e) { /* ignore */ }
