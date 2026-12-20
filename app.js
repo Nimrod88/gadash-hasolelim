@@ -357,7 +357,7 @@
         o.crop = 'חיטה';
         o.cropSrc = 'manual';
         o.water = 'בעל';
-        o.branch = f.branch || 'גד"ש';
+        o.branch = 'גד"ש';
         if (!Array.isArray(o.history) || !o.history.length)
           o.history = [
             { year: 2027, crop: 'חיטה', src: 'עודכן ידנית - הזיתים עוקרו' },
@@ -378,9 +378,10 @@
       const fixed = [[5, 'חיטה'], [26, 'אבטיח לגרעינים']];
       for (const [n, crop] of fixed) {
         const o = overrides[n] = overrides[n] || {};
+        if (o.crop && o.crop !== crop) continue; // עריכה חדשה יותר ממכשיר אחר - לא דורסים
         o.crop = crop;
         o.cropSrc = 'manual';
-        o.branch = f.branch || 'גד"ש';
+        o.branch = 'גד"ש';
         o.water = 'טפטוף';
         delete o.name;
         delete o.splits;
@@ -400,12 +401,13 @@
 
   // מיפוי חלקות (20.12.2026, נמרוד): שם חלקה אמיתי + גידול/השקיה לפי הקראה, חלקה-חלקה
   const SEED_MAP_KEY = 'gadash-seed-map-20261220-v1';
-  const SEED_MAP = { 1: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 2: { crop: 'אבטיח לגרעינים', water: 'טפטוף' }, 3: { crop: 'חיטה', water: 'קונוע', variety: 'C9' }, 4: { crop: 'שיבולת שועל', water: 'טפטוף' }, 6: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 7: { crop: 'אבטיח לגרעינים', water: 'טפטוף' }, 8: { crop: 'קצח', water: 'קונוע' }, 9: { crop: 'חיטה', water: 'טפטוף' }, 23: { crop: 'לא מוכשר', water: '' }, 58: { crop: 'לא מוכשר', water: '' }, 10: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 12: { crop: 'בקיה ותלתן', water: 'בעל' }, 13: { crop: 'חיטה', water: 'טפטוף' }, 19: { crop: 'אבוקדו', water: '', branch: 'מטעים' } };
+  const SEED_MAP = { 1: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 2: { crop: 'אבטיח לגרעינים', water: 'טפטוף' }, 3: { crop: 'חיטה', water: 'קונוע', variety: 'C9' }, 4: { crop: 'שיבולת שועל', water: 'טפטוף' }, 6: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 7: { crop: 'אבטיח לגרעינים', water: 'טפטוף' }, 8: { crop: 'קצח', water: 'קונוע' }, 9: { crop: 'חיטה', water: 'טפטוף' }, 23: { crop: 'לא מוכשר', water: '' }, 58: { crop: 'לא מוכשר', water: '' }, 10: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 12: { crop: 'בקיה ותלתן', water: 'בעל' }, 13: { crop: 'חיטה', water: 'טפטוף' }, 19: { crop: 'אבוקדו', water: '', branch: 'מטעים' }, 11: { crop: 'אבוקדו', water: '', branch: 'מטעים' } };
   (function applySeedMap() {
     try {
       if (localStorage.getItem(SEED_MAP_KEY)) return;
       for (const [n, f] of Object.entries(SEED_MAP)) {
         const o = overrides[n] = overrides[n] || {};
+        if (o.crop) continue; // כבר יש גידול (עריכה/סנכרון) - seed לא דורס
         o.crop = f.crop;
         o.cropSrc = 'manual';
         o.branch = f.branch || 'גד"ש';
@@ -901,9 +903,9 @@
   function renderOrdPicker() {
     const grid = document.getElementById('ordGrid'); if (!grid) return;
     const fam = new Map();
-    for (const p of parcels) { const f = cropFam(p); if (f) { const e = fam.get(f.key) || { color: f.color, ns: [] }; e.ns.push(p.n); fam.set(f.key, e); } }
+    for (const p of parcels) { if (p.inactive) continue; const f = cropFam(p); if (f) { const e = fam.get(f.key) || { color: f.color, ns: [] }; e.ns.push(p.n); fam.set(f.key, e); } }
     document.getElementById('ordCrops').innerHTML = [...fam.entries()].map(([k, e]) => { const all = e.ns.every((n) => ordSel.includes(n)); return `<button type="button" class="hs-chip ord-crop" data-crop="${esc(k)}" data-off="${!all}"><i style="background:${e.color}"></i>${esc(k)} (${e.ns.length})</button>`; }).join('');
-    grid.innerHTML = parcels.map((p) => `<button type="button" class="ord-n${p.label ? ' wide' : ''}${ordSel.includes(p.n) ? ' on' : ''}" data-n="${p.n}" title="${fmt(p.dunam)} דונם">${esc(displayName(p))}</button>`).join('');
+    grid.innerHTML = parcels.filter((p) => !p.inactive).map((p) => `<button type="button" class="ord-n${p.label ? ' wide' : ''}${ordSel.includes(p.n) ? ' on' : ''}" data-n="${p.n}" title="${fmt(p.dunam)} דונם">${esc(displayName(p))}</button>`).join('');
     const area = ordSel.reduce((t, n) => t + ((parcels.find((p) => p.n === n) || {}).dunam || 0), 0);
     document.getElementById('ordSum').innerHTML = ordSel.length ? `נבחרו <b>${ordSel.length}</b> חלקות · <b>${fmt(area)}</b> דונם` : 'לא נבחרו חלקות. לחץ על מספרי חלקות או על גידול';
   }
@@ -924,7 +926,7 @@
     document.getElementById('ordGrid').addEventListener('click', (ev) => { const b = ev.target.closest('.ord-n'); if (!b) return; const n = Number(b.dataset.n); setOrdSel(ordSel.includes(n) ? ordSel.filter((x) => x !== n) : ordSel.concat(n)); });
     document.getElementById('ordCrops').addEventListener('click', (ev) => {
       const b = ev.target.closest('.ord-crop'); if (!b) return;
-      const ns = parcels.filter((p) => { const f = cropFam(p); return f && f.key === b.dataset.crop; }).map((p) => p.n);
+      const ns = parcels.filter((p) => !p.inactive && (() => { const f = cropFam(p); return f && f.key === b.dataset.crop; })()).map((p) => p.n);
       const all = ns.every((n) => ordSel.includes(n));
       setOrdSel(all ? ordSel.filter((n) => !ns.includes(n)) : ordSel.concat(ns));
     });
@@ -1039,6 +1041,7 @@
     const t = new Date(); t.setHours(0, 0, 0, 0);
     const out = [];
     for (const p of parcels) {
+      if (p.inactive) continue;
       for (const e of logOf(p.n)) {
         const phi = Number(e.phi);
         if (!(phi > 0) || !e.date) continue;
@@ -1053,6 +1056,7 @@
     const phi = phiAlerts();
     const crit = {};
     for (const p of parcels) {
+      if (p.inactive) continue;
       const a = agroStage(p);
       if (a && a.st && a.st.critical) {
         const k = a.rules.label + '|' + a.st.stage;
@@ -1066,13 +1070,13 @@
       const heavyToday = rainTodayForecast(t) >= 10, heavyTmr = f && (f.rain || 0) >= 10;
       if (heavyToday || heavyTmr) {
         const mm = heavyToday ? rainTodayForecast(t) : f.rain;
-        const vines = parcels.filter((p) => shahamKey(getCrop27(p)) === 'כרם').map((p) => p.n);
+        const vines = parcels.filter((p) => !p.inactive && shahamKey(getCrop27(p)) === 'כרם').map((p) => p.n);
         wx.push({ text: `${heavyToday ? `צפויים היום (תחזית) ${n1(mm)} מ"מ` : `צפויים מחר ${n1(mm)} מ"מ`}. בדוק כניסת כלים לקרקע כבדה, ואל תשקה.`, ns: [] });
         if (vines.length) wx.push({ text: `גשם ולחות: סיכון לכימשון (Downy mildew) בכרם. שקול ניטור וטיפול מונע.`, ns: vines });
       }
     }
     const rot = [];
-    for (const p of parcels) { const c = getCrop27(p); if (!c) continue; for (const v of rotationCheck(p, c)) rot.push({ n: p.n, text: rotText(p, c, v) }); }
+    for (const p of parcels) { if (p.inactive) continue; const c = getCrop27(p); if (!c) continue; for (const v of rotationCheck(p, c)) rot.push({ n: p.n, text: rotText(p, c, v) }); }
     return { phi, crit: Object.values(crit), wx, rot };
   }
   const alertsEl = document.getElementById('alerts');
@@ -1222,7 +1226,7 @@
     if (!ndviData) return null;
     const c27 = getCrop27(p);
     // עמיתים: אותו גידול 2027 אם ידוע; אחרת אותו ענף
-    const vals = parcels.filter((q) => q.n !== p.n && (c27 ? getCrop27(q) === c27 : getBranch(q) === getBranch(p)))
+    const vals = parcels.filter((q) => !q.inactive && q.n !== p.n && (c27 ? getCrop27(q) === c27 : getBranch(q) === getBranch(p)))
       .map((q) => ndviOf(q)).filter((x) => x && x.ndvi != null).map((x) => x.ndvi)
       .sort((a, b) => a - b);
     return vals.length >= 2 ? vals[Math.floor(vals.length / 2)] : null;
@@ -1290,12 +1294,12 @@
     if (colorMode === 'branch') {
       legend.innerHTML = mode + (hidden.length ? '<button type="button" class="hs-chip hs-all" data-all="1">הצג הכל</button>' : '') + branches.map((b) => {
         const off = hidden.includes(b);
-        return `<button type="button" class="hs-chip" data-branch="${esc(b)}" data-off="${off}"><i style="background:${COLORS[b]}"></i>${esc(BRANCH_LABEL[b])} (${parcels.filter((p) => getBranch(p) === b).length})</button>`;
+        return `<button type="button" class="hs-chip" data-branch="${esc(b)}" data-off="${off}"><i style="background:${COLORS[b]}"></i>${esc(BRANCH_LABEL[b])} (${parcels.filter((p) => !p.inactive && getBranch(p) === b).length})</button>`;
       }).join('');
       return;
     }
     const m = new Map();
-    for (const p of parcels) { const f = cropFam(p); const k = f ? f.key : '__none'; const e = m.get(k) || { color: f ? f.color : NEUTRAL, n: 0, d: 0 }; e.n++; e.d += p.dunam || 0; m.set(k, e); }
+    for (const p of parcels) { if (p.inactive) continue; const f = cropFam(p); const k = f ? f.key : '__none'; const e = m.get(k) || { color: f ? f.color : NEUTRAL, n: 0, d: 0 }; e.n++; e.d += p.dunam || 0; m.set(k, e); }
     const items = [...m.entries()].filter(([k]) => k !== '__none').sort((a, b) => b[1].d - a[1].d);
     if (m.has('__none')) items.push(['__none', m.get('__none')]);
     legend.innerHTML = mode + (hiddenCrops.length ? '<button type="button" class="hs-chip hs-all" data-all="1">הצג הכל</button>' : '') + items.map(([k, e]) => `<button type="button" class="hs-chip" data-crop="${esc(k)}" data-off="${hiddenCrops.includes(k)}"><i style="background:${e.color}"></i>${k === '__none' ? 'טרם שויך גידול' : esc(k)} (${e.n})</button>`).join('');
@@ -1412,6 +1416,7 @@
           return;
         }
         const parcel = parcels.find((p) => {
+          if (p.external) return false;
           if (!locPolygons.has(p.n)) locPolygons.set(p.n, polyPoints(p.d));
           return insidePoly(sx, sy, locPolygons.get(p.n));
         });
@@ -1519,7 +1524,8 @@
 
   function renderMap() {
     if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
-    const fs = view.w / 110;
+    // תוויות גדלות בזום אין (שורש ריבועי: זום x4 = תווית x2 על המסך), במבט מלא אותו גודל כמו קודם
+    const fs = (FULL.w / 110) * Math.sqrt(view.w / FULL.w);
     const halo = `paint-order:stroke;stroke:rgba(0,0,0,0.8);stroke-width:${fs / 4};stroke-linejoin:round`;
     let s = '';
     for (const p of parcels) {
@@ -1837,7 +1843,7 @@
         const MANAGED = new Set(['name', 'crop', 'cropSrc', 'branch', 'history', 'phenoAt', ...CUSTOM_FIELDS.map((f) => f.key)]);
         for (const k of Object.keys(prevOv)) if (!MANAGED.has(k)) entry[k] = prevOv[k]; // למשל water (בעל), לא נמחק בשמירה
         if (name) entry.name = name;
-        if (cropV && cropV !== p.crop) {
+        if (cropV) {
           entry.crop = cropV;
           const prev = overrides[p.n];
           entry.cropSrc = prev && prev.crop === cropV ? prev.cropSrc : 'manual';
@@ -1859,7 +1865,7 @@
   }
 
   function renderRows() {
-    rows.innerHTML = parcels.map((p) => {
+    rows.innerHTML = parcels.filter((p) => !p.external).map((p) => {
       const nm = getName(p);
       return `<tr data-n="${p.n}"><td class="num">${esc(displayName(p))}</td><td>${getCrop27(p) ? esc(getCrop27(p)) : '<span class="unc">טרם שויך</span>'}${nm ? `<span class="rname">${esc(nm)}</span>` : ''}${(overrides[p.n] && overrides[p.n].variety) ? `<span class="rname">זן: ${esc(overrides[p.n].variety)}</span>` : ''}</td><td>${esc(BRANCH_LABEL[getBranch(p)] || getBranch(p))}${getWater(p) ? ' · ' + esc(getWater(p)) : ''}</td><td class="area">${fmt(p.dunam)} דונם</td></tr>`
         + subsOf(p).map((s, i) => `<tr class="subrow" data-n="${p.n}"><td class="num">${esc(subTag(p, s, i))}</td><td>${esc((s.crop && s.crop.trim()) || getCrop27(p) || 'טרם שויך')}${s.variety ? `<span class="rname">זן: ${esc(s.variety)}</span>` : ''}</td><td></td><td class="area">${fmt(Number(s.dunam) || 0)} דונם</td></tr>`).join('');
@@ -2130,9 +2136,11 @@
   function exportLogCsv() {
     const lines = [];
     lines.push(['חלקה', 'שם', 'גידול', 'ענף', 'דונם', 'תאריך', 'פעולה', 'הערה', 'הוצאה \u20aa', 'הכנסה \u20aa', 'תכשיר', 'קבוצת מנגנון', 'PHI (ימים)', 'שחרור עד', 'כמות מים (מ"ק)', 'זן'].map(csvCell).join(','));
-    for (const p of parcels)
+    for (const p of parcels) {
+      if (p.external) continue;
       for (const e of logOf(p.n).slice().sort((a, b) => a.date.localeCompare(b.date)))
         lines.push([displayName(p), getName(p), getCrop27(p) || UNASSIGNED, BRANCH_LABEL[getBranch(p)] || getBranch(p), p.dunam, e.date, e.op, e.note || '', e.cost || '', e.income || '', e.chem || '', e.moa || '', e.phi || '', (Number(e.phi) > 0 && e.date) ? (() => { const r = new Date(e.date + 'T00:00:00'); r.setDate(r.getDate() + Number(e.phi)); return r.toLocaleDateString('en-CA'); })() : '', e.waterM3 || '', (overrides[p.n] && overrides[p.n].variety) || ''].map(csvCell).join(','));
+    }
     lines.push('');
     lines.push(csvCell('סיכום לפי גידול - תוכנית מול ביצוע'));
     lines.push(['גידול', 'חלקות', 'דונם', 'הוצאות \u20aa', 'הכנסות \u20aa', 'רווח \u20aa', 'רווח לדונם \u20aa', 'צפי 2027 \u20aa/דונם', 'פער \u20aa/דונם'].join(','));
@@ -2148,6 +2156,7 @@
     lines.push(csvCell('חלקות, זנים ותתי-חלקות'));
     lines.push(['חלקה', 'שם', 'גידול', 'זן', 'דונם', 'תת-חלקה', 'תת-גידול', 'תת-זן', 'תת-דונם'].map(csvCell).join(','));
     for (const p of parcels) {
+      if (p.external) continue;
       const o = overrides[p.n] || {}, subs = subsOf(p);
       if (!o.variety && !subs.length && !getName(p) && !p.label) continue;
       lines.push([displayName(p), getName(p), getCrop27(p) || UNASSIGNED, o.variety || '', p.dunam, '', '', '', ''].map(csvCell).join(','));
@@ -2194,9 +2203,9 @@
     for (const line of lines) {
       const t = line.trim();
       if (!t) continue;
-      const labeled = parcels.filter((x) => x.label && t.startsWith(x.label)).sort((a, b) => b.label.length - a.label.length)[0];
+      const labeled = parcels.filter((x) => !x.inactive && x.label && t.startsWith(x.label)).sort((a, b) => b.label.length - a.label.length)[0];
       const m = labeled ? [t, labeled.label, t.slice(labeled.label.length).replace(/^\s*[:,\-.]?\s*/, '')] : t.match(/^(\d+)(?!\d)\s*[:,\-.]?\s*(.+)$/);
-      const p = labeled || (m && parcels.find((x) => x.n === Number(m[1])));
+      const p = labeled || (m && parcels.find((x) => !x.inactive && x.n === Number(m[1])));
       if (!p || !m[2]) { errs.push(t); continue; }
       const mc = matchPlanCrop(m[2]);
       if (!mc || mc.ambiguous) { errs.push(t); continue; }
@@ -2249,9 +2258,9 @@
   function renderFinPicker() {
     const ns = fSel[finKind];
     const fam = new Map();
-    for (const p of parcels) { const f = cropFam(p); if (f) { const e = fam.get(f.key) || { color: f.color, ns: [] }; e.ns.push(p.n); fam.set(f.key, e); } }
+    for (const p of parcels) { if (p.inactive) continue; const f = cropFam(p); if (f) { const e = fam.get(f.key) || { color: f.color, ns: [] }; e.ns.push(p.n); fam.set(f.key, e); } }
     $('fCrops2').innerHTML = [...fam.entries()].map(([k, e]) => `<button type="button" class="hs-chip ord-crop" data-crop="${esc(k)}" data-off="${!e.ns.every((n) => ns.includes(n))}"><i style="background:${e.color}"></i>${esc(k)} (${e.ns.length})</button>`).join('');
-    $('fGrid').innerHTML = parcels.map((p) => `<button type="button" class="ord-n${p.label ? ' wide' : ''}${ns.includes(p.n) ? ' on' : ''}" data-n="${p.n}" title="${fmt(p.dunam)} דונם">${esc(displayName(p))}</button>`).join('');
+    $('fGrid').innerHTML = parcels.filter((p) => !p.inactive).map((p) => `<button type="button" class="ord-n${p.label ? ' wide' : ''}${ns.includes(p.n) ? ' on' : ''}" data-n="${p.n}" title="${fmt(p.dunam)} דונם">${esc(displayName(p))}</button>`).join('');
     const area = ns.reduce((t, n) => t + ((parcels.find((p) => p.n === n) || {}).dunam || 0), 0);
     $('fSum').innerHTML = ns.length ? `נבחרו <b>${ns.length}</b> חלקות · <b>${fmt(area)}</b> דונם` : 'לא נבחרו חלקות. לחץ על מספרי חלקות או על גידול';
   }
@@ -2287,12 +2296,12 @@
   (function initFin() {
     if (!$('finForm')) return;
     $('fDate').value = todayStr();
-    $('fCrops').innerHTML = [...new Set(parcels.map((p) => getCrop27(p)).filter(Boolean))].map((c) => `<option value="${esc(c)}">`).join('');
+    $('fCrops').innerHTML = [...new Set(parcels.filter((p) => !p.inactive).map((p) => getCrop27(p)).filter(Boolean))].map((c) => `<option value="${esc(c)}">`).join('');
     $('finSeg').addEventListener('click', (ev) => { const b = ev.target.closest('button[data-k]'); if (b) setFinKind(b.dataset.k); });
     $('fGrid').addEventListener('click', (ev) => { const b = ev.target.closest('.ord-n'); if (!b) return; const n = Number(b.dataset.n), a = fSel[finKind]; fSel[finKind] = (a.includes(n) ? a.filter((x) => x !== n) : a.concat(n)).sort((x, y) => x - y); renderFinPicker(); });
     $('fCrops2').addEventListener('click', (ev) => {
       const b = ev.target.closest('.ord-crop'); if (!b) return;
-      const ns = parcels.filter((p) => { const f = cropFam(p); return f && f.key === b.dataset.crop; }).map((p) => p.n);
+      const ns = parcels.filter((p) => !p.inactive && (() => { const f = cropFam(p); return f && f.key === b.dataset.crop; })()).map((p) => p.n);
       const a = fSel[finKind]; fSel[finKind] = (ns.every((n) => a.includes(n)) ? a.filter((n) => !ns.includes(n)) : [...new Set(a.concat(ns))]).sort((x, y) => x - y); renderFinPicker();
     });
     $('fAdd').addEventListener('click', () => {
