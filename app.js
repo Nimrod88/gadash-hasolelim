@@ -400,7 +400,7 @@
 
   // מיפוי חלקות (20.12.2026, נמרוד): שם חלקה אמיתי + גידול/השקיה לפי הקראה, חלקה-חלקה
   const SEED_MAP_KEY = 'gadash-seed-map-20261220-v1';
-  const SEED_MAP = { 1: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 2: { crop: 'אבטיח לגרעינים', water: 'טפטוף' }, 3: { crop: 'חיטה', water: 'קונוע', variety: 'C9' }, 4: { crop: 'שיבולת שועל', water: 'טפטוף' }, 6: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 7: { crop: 'אבטיח לגרעינים', water: 'טפטוף' }, 8: { crop: 'קצח', water: 'קונוע' }, 9: { crop: 'חיטה', water: 'טפטוף' }, 23: { crop: 'לא מוכשר', water: '' }, 58: { crop: 'לא מוכשר', water: '' }, 10: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 12: { crop: 'בקיה ותלתן', water: 'בעל' }, 33: { crop: 'בקיה ותלתן', water: 'בעל' }, 13: { crop: 'חיטה', water: 'טפטוף' }, 19: { crop: 'אבוקדו', water: '', branch: 'מטעים' } };
+  const SEED_MAP = { 1: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 2: { crop: 'אבטיח לגרעינים', water: 'טפטוף' }, 3: { crop: 'חיטה', water: 'קונוע', variety: 'C9' }, 4: { crop: 'שיבולת שועל', water: 'טפטוף' }, 6: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 7: { crop: 'אבטיח לגרעינים', water: 'טפטוף' }, 8: { crop: 'קצח', water: 'קונוע' }, 9: { crop: 'חיטה', water: 'טפטוף' }, 23: { crop: 'לא מוכשר', water: '' }, 58: { crop: 'לא מוכשר', water: '' }, 10: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 12: { crop: 'בקיה ותלתן', water: 'בעל' }, 13: { crop: 'חיטה', water: 'טפטוף' }, 19: { crop: 'אבוקדו', water: '', branch: 'מטעים' } };
   (function applySeedMap() {
     try {
       if (localStorage.getItem(SEED_MAP_KEY)) return;
