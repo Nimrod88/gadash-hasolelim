@@ -357,7 +357,7 @@
         o.crop = 'חיטה';
         o.cropSrc = 'manual';
         o.water = 'בעל';
-        o.branch = 'גד"ש';
+        o.branch = f.branch || 'גד"ש';
         if (!Array.isArray(o.history) || !o.history.length)
           o.history = [
             { year: 2027, crop: 'חיטה', src: 'עודכן ידנית - הזיתים עוקרו' },
@@ -380,7 +380,7 @@
         const o = overrides[n] = overrides[n] || {};
         o.crop = crop;
         o.cropSrc = 'manual';
-        o.branch = 'גד"ש';
+        o.branch = f.branch || 'גד"ש';
         o.water = 'טפטוף';
         delete o.name;
         delete o.splits;
@@ -398,13 +398,41 @@
     } catch (e) { /* storage blocked */ }
   })();
 
+  // מיפוי חלקות (20.12.2026, נמרוד): שם חלקה אמיתי + גידול/השקיה לפי הקראה, חלקה-חלקה
+  const SEED_MAP_KEY = 'gadash-seed-map-20261220-v1';
+  const SEED_MAP = { 1: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 2: { crop: 'אבטיח לגרעינים', water: 'טפטוף' }, 3: { crop: 'חיטה', water: 'קונוע', variety: 'C9' }, 4: { crop: 'שיבולת שועל', water: 'טפטוף' }, 6: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 7: { crop: 'אבטיח לגרעינים', water: 'טפטוף' }, 8: { crop: 'קצח', water: 'קונוע' }, 9: { crop: 'חיטה', water: 'טפטוף' }, 23: { crop: 'לא מוכשר', water: '' }, 58: { crop: 'לא מוכשר', water: '' }, 10: { crop: 'תירס תחמיץ', water: 'טפטוף' }, 12: { crop: 'בקיה ותלתן', water: 'בעל' }, 33: { crop: 'בקיה ותלתן', water: 'בעל' }, 13: { crop: 'חיטה', water: 'טפטוף' }, 19: { crop: 'אבוקדו', water: '', branch: 'מטעים' } };
+  (function applySeedMap() {
+    try {
+      if (localStorage.getItem(SEED_MAP_KEY)) return;
+      for (const [n, f] of Object.entries(SEED_MAP)) {
+        const o = overrides[n] = overrides[n] || {};
+        o.crop = f.crop;
+        o.cropSrc = 'manual';
+        o.branch = f.branch || 'גד"ש';
+        o.water = f.water;
+        delete o.name;
+        if (f.variety) o.variety = f.variety; else delete o.variety;
+        delete o.sowing;
+        delete o.germination;
+        delete o.emergence;
+        delete o.pheno;
+        delete o.phenoAt;
+        const older = Array.isArray(o.history) ? o.history.filter((h) => h && Number(h.year) !== 2027) : [];
+        o.history = [{ year: 2027, crop: f.crop, src: 'עודכן ידנית - מיפוי חלקות 20.12.2026' }, ...older];
+      }
+      saveOverrides();
+      localStorage.setItem(SEED_MAP_KEY, '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
   let view = { ...FULL };
   let sel = null;
   let hidden = [];
   let editing = false;
   let drag = null;
   const centers = new Map(parcels.map((p) => [p.n, bbox(p.d)]));
-  const total = parcels.reduce((s, p) => s + p.dunam, 0);
+  const total = parcels.filter((p) => !p.inactive).reduce((s, p) => s + p.dunam, 0);
+  const inactiveTotal = parcels.filter((p) => p.inactive && !p.external).reduce((s, p) => s + p.dunam, 0);
   const branches = BRANCHES.filter((b) => parcels.some((p) => p.branch === b));
 
   // ---- ניווט לחלקה (Waze / Google Maps): מרכז החלקה מ-Web Mercator ל-WGS84, כמו scripts/ndvi.py ----
@@ -654,6 +682,7 @@
   const subTag = (p, s, i) => `${displayName(p)}${p.label ? ' ' : ''}${s.label || ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח'][i] || i + 1}`;
   // פילוח דונם לפי גידול: כל תת-חלקה לפי הגידול שלה; מה שלא פוצל נשאר בגידול הראשי
   function cropShares(p) {
+    if (p.inactive) return [];
     const main = getCrop27(p), subs = subsOf(p);
     if (!subs.length) return [{ crop: main, dunam: p.dunam, f: 1 }];
     const out = []; let used = 0;
@@ -1254,7 +1283,7 @@
     return { key: c, color: EXTRA[h % EXTRA.length] };
   }
   const famKey = (p) => { const f = cropFam(p); return f ? f.key : '__none'; };
-  const isHiddenP = (p) => (colorMode === 'crop' ? hiddenCrops.includes(famKey(p)) : hidden.includes(getBranch(p)));
+  const isHiddenP = (p) => p.external || (colorMode === 'crop' ? hiddenCrops.includes(famKey(p)) : hidden.includes(getBranch(p)));
   const fillOf = (p) => (colorMode === 'crop' ? (cropFam(p) ? cropFam(p).color : NEUTRAL) : (COLORS[getBranch(p)] || '#999'));
   function renderLegend() {
     const mode = `<div class="hs-mode"><span>צבע לפי:</span><button type="button" class="hs-mbtn" data-mode="crop" data-on="${colorMode === 'crop'}">גידול</button><button type="button" class="hs-mbtn" data-mode="branch" data-on="${colorMode === 'branch'}">ענף</button></div>`;
@@ -2138,7 +2167,7 @@
   }
 
   function renderFact() {
-    let t = `${parcels.length} חלקות, כ-${Math.round(total).toLocaleString('he-IL')} דונם`;
+    let t = `${parcels.filter((p) => !p.inactive).length} חלקות פעילות, כ-${Math.round(total).toLocaleString('he-IL')} דונם${inactiveTotal ? ` · בהכשרה: ${Math.round(inactiveTotal)} דונם` : ''}`;
     const nd = ndviData && ndviData.parcels ? parcels.map((p) => ndviData.parcels[p.n]).filter((x) => x && x.ndvi != null && x.date).map((x) => x.date).sort() : [];
     if (nd.length) t += ` · NDVI מ־${dateIL(new Date(nd[nd.length - 1] + 'T00:00:00'))}`;
     document.getElementById('fact').textContent = t;
