@@ -1324,7 +1324,7 @@
           const dir = DIR_HE[Math.round(xs[Math.floor(xs.length / 2)].d / 45) % 8];
           return `${vmax} (משבים ${gmax}) ${dir}`;
         };
-        const good = hours.filter((x) => x.v <= 15 && x.g <= 25);
+        const good = hours.filter((x) => x.v <= 20 && x.g <= 32);
         let win = 'אין חלון ריסוס נוח';
         if (good.length) {
           let best = [good[0].h, good[0].h], cur = [good[0].h, good[0].h];
@@ -1333,7 +1333,7 @@
             else { if (cur[1] - cur[0] > best[1] - best[0]) best = cur; cur = [x.h, x.h]; }
           }
           if (cur[1] - cur[0] > best[1] - best[0]) best = cur;
-          win = `חלון ריסוס: ${String(best[0]).padStart(2, '0')}:00–${String(best[1] + 1).padStart(2, '0')}:00`;
+          win = `חלון ריסוס אפשרי: ${String(best[0]).padStart(2, '0')}:00–${String(best[1] + 1).padStart(2, '0')}:00 (מעל 15 קמ״ש להיזהר מסחף)`;
         }
         html += `<div class="al-wx">🌬 <b>${esc(spot.name)} · ${dayLabel(off)}</b> · בוקר ${seg(5, 11)} · צהריים ${seg(11, 16)} · ערב ${seg(16, 20)} קמ״ש · <b>${win}</b></div>`;
       }
