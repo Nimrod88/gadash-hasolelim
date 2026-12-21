@@ -1,6 +1,6 @@
 // Service worker: precache למעטפת; קאש קודם לאריחים ולקבצים עם גרסה, רשת קודם ל-HTML ולנתונים.
 const TILE_CACHE = 'gadash-tiles-v1';
-const SHELL_CACHE = 'gadash-shell-v56';
+const SHELL_CACHE = 'gadash-shell-v57';
 const SHELL_ASSETS = [
   './', './index.html', './manifest.webmanifest',
   './style.css?v=53', './parcels.js?v=53', './sync-config.js?v=53', './sync.js?v=53', './app.js?v=53',
