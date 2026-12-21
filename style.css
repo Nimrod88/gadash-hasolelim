@@ -410,3 +410,10 @@ a.btn { text-decoration: none; }
 .geom-chk input { width: 22px; height: 22px; }
 .geom-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .geom-actions .btn { min-height: 46px; flex: 1; justify-content: center; font-size: 15px; }
+
+/* סינון קולי */
+.hs-map #voicebtn { font-size: 14px; }
+.hs-map #voicebtn.listening { background: #b91c1c; }
+.hs-voice { position: absolute; bottom: 28px; right: 6px; left: 6px; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 10px; background: rgba(14,21,18,0.88); color: #fff; font-size: 14px; }
+.hs-voice[hidden] { display: none; }
+.hs-voice button { border: 1px solid rgba(255,255,255,0.4); border-radius: 8px; background: transparent; color: #fff; font: inherit; padding: 4px 10px; cursor: pointer; white-space: nowrap; }

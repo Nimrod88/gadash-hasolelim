@@ -1441,6 +1441,7 @@
   let colorMode = 'crop';
   try { const m = localStorage.getItem(LS_CM); if (m === 'branch' || m === 'crop') colorMode = m; } catch (e) { /* default */ }
   let hiddenCrops = [];
+  let voiceFilter = null; // {label, test(p)} סינון קולי פעיל
   const NEUTRAL = '#9a9a9a';
   function cropFam(p) {
     const c = (getCrop27(p) || '').trim();
@@ -1451,7 +1452,7 @@
     return { key: c, color: EXTRA[h % EXTRA.length] };
   }
   const famKey = (p) => { const f = cropFam(p); return f ? f.key : '__none'; };
-  const isHiddenP = (p) => p.external || (colorMode === 'crop' ? hiddenCrops.includes(famKey(p)) : hidden.includes(getBranch(p)));
+  const isHiddenP = (p) => p.external || (voiceFilter ? !voiceFilter.test(p) : (colorMode === 'crop' ? hiddenCrops.includes(famKey(p)) : hidden.includes(getBranch(p))));
   const fillOf = (p) => (colorMode === 'crop' ? (cropFam(p) ? cropFam(p).color : NEUTRAL) : (COLORS[getBranch(p)] || '#999'));
   function renderLegend() {
     const mode = `<div class="hs-mode"><span>צבע לפי:</span><button type="button" class="hs-mbtn" data-mode="crop" data-on="${colorMode === 'crop'}">גידול</button><button type="button" class="hs-mbtn" data-mode="branch" data-on="${colorMode === 'branch'}">ענף</button></div>`;
@@ -2399,6 +2400,60 @@
     renderMap(); renderCallout();
     callout.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
+
+
+  // ---- סינון קולי בעברית (Web Speech API, בלי שרת) ----
+  const isSownP = (p) => {
+    const o = overrides[p.n] || {};
+    if (o.sowing || o.germination || o.emergence) return true;
+    return logOf(p.n).some((e) => /זריעה/.test(e.op || ''));
+  };
+  function applyVoiceFilter(label, test) {
+    voiceFilter = test ? { label, test } : null;
+    const bar = document.getElementById('voicestatus');
+    const txt = document.getElementById('voicetext');
+    if (voiceFilter) {
+      const shown = parcels.filter((p) => !p.inactive && test(p));
+      const dunam = Math.round(shown.reduce((t, p) => t + (p.dunam || 0), 0));
+      txt.textContent = `🎤 ${label} · ${shown.length} חלקות · כ-${dunam.toLocaleString('he-IL')} דונם`;
+      bar.hidden = false;
+    } else { bar.hidden = true; txt.textContent = ''; }
+    renderLegend(); renderMap(); renderRows();
+  }
+  function parseVoice(raw) {
+    const t = ' ' + String(raw || '').replace(/[״"']/g, '').trim() + ' ';
+    if (/הכל|נקה|איפוס|בטל סינון/.test(t)) return applyVoiceFilter('', null);
+    if (/לא זרוע|טרם נזרע|לא נזרע/.test(t)) return applyVoiceFilter('חלקות שטרם נזרעו (אין תאריך זריעה)', (p) => !isSownP(p));
+    if (/זרוע/.test(t)) return applyVoiceFilter('חלקות זרועות (יש תאריך זריעה)', isSownP);
+    const crops = [['חיטה', /חיטה/], ['תירס', /תירס/], ['אבטיח', /אבטיח|מללי/], ['שיבולת שועל', /שיבולת/], ['בקיה', /בקיה/], ['תלתן', /תלתן/], ['קצח', /קצח/], ['כרם', /כרם|ענב/], ['שעורה', /שעורה/]];
+    for (const [name, re] of crops) if (re.test(t)) return applyVoiceFilter('גידול: ' + name, (p) => re.test(getCrop27(p) || ''));
+    if (/טפטוף/.test(t)) return applyVoiceFilter('תשתית טפטוף', (p) => getWater(p) === 'טפטוף');
+    if (/קונוע/.test(t)) return applyVoiceFilter('תשתית קונוע', (p) => getWater(p) === 'קונוע');
+    if (/בעל/.test(t)) return applyVoiceFilter('בעל', (p) => getWater(p) === 'בעל');
+    const num = t.match(/\d{2,3}/);
+    if (num) return applyVoiceFilter('חלקה ' + num[0], (p) => displayName(p) === num[0] || String(p.n) === num[0]);
+    const bar = document.getElementById('voicestatus');
+    document.getElementById('voicetext').textContent = `🎤 שמעתי: "${String(raw).trim()}" — לא זיהיתי פקודה. נסה: "זרועות", "חיטה", "טפטוף", "חלקה 131", "הצג הכל"`;
+    bar.hidden = false;
+  }
+  (() => {
+    const btn = document.getElementById('voicebtn');
+    const clear = document.getElementById('voiceclear');
+    if (clear) clear.addEventListener('click', () => applyVoiceFilter('', null));
+    if (!btn) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { btn.addEventListener('click', () => { const bar = document.getElementById('voicestatus'); document.getElementById('voicetext').textContent = 'זיהוי דיבור לא נתמך בדפדפן הזה. נסה Chrome באנדרואיד.'; bar.hidden = false; }); return; }
+    btn.addEventListener('click', () => {
+      const rec = new SR();
+      rec.lang = 'he-IL'; rec.interimResults = false; rec.maxAlternatives = 1;
+      btn.classList.add('listening'); btn.textContent = '🎤 מקשיב…';
+      const done = () => { btn.classList.remove('listening'); btn.textContent = '🎤 קולי'; };
+      rec.onresult = (e) => { done(); parseVoice(e.results[0][0].transcript); };
+      rec.onerror = () => { done(); const bar = document.getElementById('voicestatus'); document.getElementById('voicetext').textContent = 'לא שמעתי. לחץ שוב ודבר קרוב למיקרופון.'; bar.hidden = false; };
+      rec.onend = done;
+      try { rec.start(); } catch (e) { done(); }
+    });
+  })();
 
   const baseBtn = document.getElementById('basebtn');
   const setBaseBtn = () => { baseBtn.textContent = baseKey === 'sharp' ? 'תצלום: חד 2024' : 'תצלום: עדכני 2026'; };

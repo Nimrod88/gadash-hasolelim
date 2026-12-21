@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="גד״ש נטופה">
-<link rel="stylesheet" href="style.css?v=53">
+<link rel="stylesheet" href="style.css?v=54">
 </head>
 <body>
 <main class="card">
@@ -48,10 +48,12 @@
         <button type="button" id="zreset">איפוס</button>
         <button type="button" id="basebtn">תצלום</button>
         <button type="button" id="fsbtn">מסך מלא</button>
+        <button type="button" id="voicebtn" aria-label="סינון קולי" title="סינון קולי">🎤 קולי</button>
         <button type="button" id="locbtn" aria-label="המיקום שלי" aria-pressed="false" title="המיקום שלי">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
         </button>
       </div>
+      <div class="hs-voice" id="voicestatus" hidden><span id="voicetext" role="status" aria-live="polite"></span><button type="button" id="voiceclear">הצג הכל</button></div>
       <div class="hs-loc-badge">
         <span id="locstatus" role="status" aria-atomic="true"></span>
         <button type="button" id="locparcel" hidden></button>
