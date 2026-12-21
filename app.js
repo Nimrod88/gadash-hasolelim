@@ -446,7 +446,7 @@
     24: { crop: 'חיטה', water: 'בעל' },
     59: { crop: 'חיטה', water: 'בעל' },
     25: { crop: 'כרם', water: 'טפטוף', branch: 'מטעים', note: '60 דונם מרלו + 10 דונם קריניאן בצד המערבי; חלקה אחת, לא לחלק' },
-    27: { crop: 'תירס תחמיץ', water: 'טפטוף', name: 'מול אגד' },
+    27: { crop: 'תירס תחמיץ', water: 'טפטוף' },
     28: { crop: 'בקיה ותלתן', water: 'טפטוף', name: 'נקניק' },
     30: { crop: 'חיטה', water: 'בעל', note: 'מושכרת לנתיבי ישראל לשטח תפעולי ל-3 שנים וייתכן יותר, כ-3,000 ש"ח/דונם/שנה בלי תשומות; ייתכן קציר החיטה או מסירה מיידית לפי דרישה' },
   };
@@ -503,6 +503,19 @@
       }
       saveOverrides();
       localStorage.setItem(SEED_MAP3_KEY, '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
+
+  // ניקוי חד-פעמי (21.12.2026, נמרוד): הסרת כינוי 'מול אגד' מחלקה 123, הזיהוי לא ודאי
+  (function applyCleanup20261221() {
+    try {
+      if (localStorage.getItem('gadash-cleanup-20261221-v1')) return;
+      if (overrides[27] && overrides[27].name === 'מול אגד') {
+        delete overrides[27].name;
+        saveOverrides();
+      }
+      localStorage.setItem('gadash-cleanup-20261221-v1', '1');
     } catch (e) { /* storage blocked */ }
   })();
 
