@@ -1293,6 +1293,57 @@
       <button type="button" class="btn small primary" id="rmAdd">שמור</button></div>
       <p class="rm-note">גשם נמדד גובר על המודל לחישוב ההשקיה. הזנה ידנית מחליפה את מדידת התחנה לאותו יום.</p>${list}${reported}</details>`;
   }
+
+  // ---- רוח וריסוס: Open-Meteo חי, שני אזורים ----
+  let windData = null;
+  const WIND_SPOTS = [
+    { name: 'הסוללים / עמק יזרעאל', lat: 32.74, lon: 35.24 },
+    { name: 'בקעת בית נטופה', lat: 32.85, lon: 35.35 },
+  ];
+  const DIR_HE = ['צפונית','צפון-מזרחית','מזרחית','דרום-מזרחית','דרומית','דרום-מערבית','מערבית','צפון-מערבית'];
+  function windBlock() {
+    if (!windData) return '<div class="al-wx">🌬 רוח וריסוס: טוען תחזית…</div>';
+    const dayLabel = (off) => off === 0 ? 'היום' : 'מחר';
+    let html = '';
+    for (const spot of windData) {
+      for (const off of [0, 1]) {
+        const date = isoLocal(off);
+        const hours = [];
+        spot.hourly.time.forEach((t, i) => {
+          if (!t.startsWith(date)) return;
+          const h = Number(t.slice(11, 13));
+          if (h < 5 || h > 19) return;
+          hours.push({ h, v: spot.hourly.wind_speed_10m[i], g: spot.hourly.wind_gusts_10m[i], d: spot.hourly.wind_direction_10m[i] });
+        });
+        if (!hours.length) continue;
+        const seg = (a, b) => {
+          const xs = hours.filter((x) => x.h >= a && x.h < b);
+          if (!xs.length) return '';
+          const vmax = Math.round(Math.max(...xs.map((x) => x.v)));
+          const gmax = Math.round(Math.max(...xs.map((x) => x.g)));
+          const dir = DIR_HE[Math.round(xs[Math.floor(xs.length / 2)].d / 45) % 8];
+          return `${vmax} (משבים ${gmax}) ${dir}`;
+        };
+        const good = hours.filter((x) => x.v <= 15 && x.g <= 25);
+        let win = 'אין חלון ריסוס נוח';
+        if (good.length) {
+          let best = [good[0].h, good[0].h], cur = [good[0].h, good[0].h];
+          for (const x of good.slice(1)) {
+            if (x.h === cur[1] + 1) cur[1] = x.h;
+            else { if (cur[1] - cur[0] > best[1] - best[0]) best = cur; cur = [x.h, x.h]; }
+          }
+          if (cur[1] - cur[0] > best[1] - best[0]) best = cur;
+          win = `חלון ריסוס: ${String(best[0]).padStart(2, '0')}:00–${String(best[1] + 1).padStart(2, '0')}:00`;
+        }
+        html += `<div class="al-wx">🌬 <b>${esc(spot.name)} · ${dayLabel(off)}</b> · בוקר ${seg(5, 11)} · צהריים ${seg(11, 16)} · ערב ${seg(16, 20)} קמ״ש · <b>${win}</b></div>`;
+      }
+    }
+    return html + '<div class="al-wx" style="opacity:.75">רוח: מודל Open-Meteo. להחלטת ריסוס בדוק גם תחנת משרד החקלאות הקרובה.</div>';
+  }
+  Promise.all(WIND_SPOTS.map((s) => fetch(`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m&forecast_days=2&timezone=Asia%2FJerusalem`)
+    .then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.hourly ? { name: s.name, hourly: d.hourly } : null)).catch(() => null)))
+    .then((rows) => { windData = rows.filter(Boolean); if (windData.length) renderAlerts(); });
+
   function renderAlerts() {
     if (!alertsEl) return;
     const ae = document.activeElement;
@@ -1305,6 +1356,7 @@
       const stale = wxStaleDays();
       parts.push(`<div class="al-wx">${SVG_SUN} ${esc(weather.location && weather.location.name || 'הסוללים')}: ET0 היום <b>${n1(t.et0)}</b> מ"מ · מקס׳ <b>${Math.round(t.tmax)}°</b> · גשם צפוי היום (תחזית) <b>${n1(rainTodayForecast(t))}</b> מ"מ${rainSoFar() != null ? ` · ירד עד עכשיו (מודל) <b>${n1(rainSoFar())}</b> מ"מ` : ''}${stale != null && stale > 1 ? ` <span class="al-stale">(נתונים מלפני ${stale} ימים)</span>` : ''}</div>`);
     }
+    parts.push(windBlock());
     parts.push(rainMeasBlock());
     for (const w of d.wx) parts.push(`<div class="al-row al-rain">${SVG_DROP} ${esc(w.text)}${w.ns.length ? ' ' + w.ns.map(chip).join('') : ''}</div>`);
     const hot = d.phi.filter((x) => x.left <= 2);
