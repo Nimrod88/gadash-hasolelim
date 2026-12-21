@@ -345,6 +345,25 @@
   function hasEdits() { return Object.keys(overrides).length > 0; }
 
   function getWater(p) { const o = overrides[p.n]; return (o && o.water) || p.water; }
+  // הבחנה (21.12.2026, נמרוד): שדה water מתאר את תשתית החלקה (טפטוף/קונוע/בעל),
+  // לא שהגידול הנוכחי מושקה. חיטה לא מושקית ולא פורסים לה צינורות טפטוף,
+  // חוץ מחלקה 132 (חיטה C9) שייתכן שתקבל השקיית עזר.
+  const isWheat = (p) => /חיטה/.test(getCrop27(p) || '');
+  function cropIrrigated(p) {
+    if (p.inactive) return false;
+    const w = getWater(p);
+    if (!w || w === 'בעל') return false;
+    if (isWheat(p) && p.n !== 3) return false;
+    return true;
+  }
+  function wheatIrrigationNote(p) {
+    if (!isWheat(p)) return '';
+    const w = getWater(p);
+    if (!w || w === 'בעל') return '';
+    return p.n === 3
+      ? 'חיטה C9 — ייתכן השקיית עזר (תשתית קונוע בחלקה)'
+      : `חיטה — לא מושקית (תשתית ${w} בחלקה, לא פורסים צינורות)`;
+  }
 
   // עדכון חד-פעמי (30.11.2026, נמרוד): חלקות הזית עוקרו ונזרעה חיטה בעל לעונת 2027
   const SEED_KEY = 'gadash-seed-v1';
@@ -437,7 +456,7 @@
     14: { crop: 'כרם קברנה סוביניון', water: 'טפטוף', branch: 'מטעים' },
     15: { crop: 'חיטה', water: 'טפטוף' },
     16: { crop: 'שיבולת שועל', water: 'בעל' },
-    17: { crop: 'בקיה ותלתן', water: 'בעל' },
+    17: { crop: 'בקיה ותלתן', water: 'בעל', name: 'ואדי לאשרד' },
     38: { crop: 'חיטה', water: 'בעל' },
     20: { crop: 'חיטה', water: 'טפטוף' },
     21: { crop: 'חיטה', water: 'טפטוף', note: 'קרובה מאוד לצינור המוביל: בהשקיית תירס בקולחין לשמור מרחק ולהיזהר מהצינור; מותר להשקות בתחילת האביב, לתוך הקיץ משתדלים לא להשקות' },
@@ -516,6 +535,49 @@
         saveOverrides();
       }
       localStorage.setItem('gadash-cleanup-20261221-v1', '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
+  // ניקוי חד-פעמי (21.12.2026, נמרוד): זרע הזיתים הישן חסם את המיפוי החדש.
+  // מתקנים רק ערכים שגויים מדויקים: 123 חיטה/בעל -> תירס תחמיץ/טפטוף,
+  // זיתים צפון בעל -> טפטוף, זיתים מזרח חיטה -> לא מוכשר.
+  (function applyCleanup20261221b() {
+    try {
+      if (localStorage.getItem('gadash-cleanup-20261221b-v1')) return;
+      let changed = false;
+      const fixHistory = (o, crop) => {
+        if (Array.isArray(o.history))
+          o.history = o.history.map((h) => (h && Number(h.year) === 2027 ? { ...h, crop, src: 'עודכן ידנית - תיקון מיפוי 21.12.2026' } : h));
+      };
+      const o27 = overrides[27];
+      if (o27 && o27.crop === 'חיטה' && o27.water === 'בעל') {
+        o27.crop = 'תירס תחמיץ'; o27.water = 'טפטוף'; o27.branch = 'גד"ש'; o27.cropSrc = 'manual';
+        fixHistory(o27, 'תירס תחמיץ'); changed = true;
+      }
+      const o9 = overrides[9];
+      if (o9 && o9.water === 'בעל') { o9.water = 'טפטוף'; changed = true; }
+      const o23 = overrides[23];
+      if (o23 && o23.crop === 'חיטה') {
+        o23.crop = 'לא מוכשר'; o23.water = ''; o23.cropSrc = 'manual';
+        fixHistory(o23, 'לא מוכשר'); changed = true;
+      }
+      if (changed) saveOverrides();
+      localStorage.setItem('gadash-cleanup-20261221b-v1', '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
+  // ניקוי חד-פעמי (21.12.2026, נמרוד): 'ואדי לאשרד' הוא שם חיבה, מספר החלקה 211.
+  // רק ערכים ישנים מדויקים: label/name 'ואדי לאשרד החדש' או 'ואדי לאשרד' כ-label.
+  (function applyCleanup20261221c() {
+    try {
+      if (localStorage.getItem('gadash-cleanup-20261221c-v1')) return;
+      const o17 = overrides[17];
+      if (o17 && (o17.label === 'ואדי לאשרד החדש' || o17.label === 'ואדי לאשרד' || o17.name === 'ואדי לאשרד החדש')) {
+        delete o17.label;
+        o17.name = 'ואדי לאשרד';
+        saveOverrides();
+      }
+      localStorage.setItem('gadash-cleanup-20261221c-v1', '1');
     } catch (e) { /* storage blocked */ }
   })();
 
@@ -1114,9 +1176,13 @@
     return Math.min(P * 0.7, 25);
   }
   window.__effRainDay = effRainDay;
-  const isIrrigated = (p) => { const w = getWater(p); return w !== 'בעל'; };
+  const isIrrigated = cropIrrigated; // תשתית בלבד לא מספיקה: חיטה לא מושקית (חוץ מ-132)
   const n1 = (v) => (Math.round(v * 10) / 10).toLocaleString('he-IL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   function irrigationLine(p, st) {
+    if (isWheat(p) && p.n !== 3) {
+      const note = wheatIrrigationNote(p);
+      return note ? `<div class="ag-water"><div class="ag-wl">${SVG_DROP} ${esc(note)}</div></div>` : '';
+    }
     if (!weather || !st || !isIrrigated(p)) return '';
     const kc = parseKc(st.kc);
     if (!kc || kc.mid <= 0) return '';
@@ -1130,7 +1196,7 @@
     const week = Math.max(0, sum - effRain);            // גשם יעיל לא יוצר זיכוי: המינימום 0
     const rainNote = effRain > 0 ? ` (בניכוי גשם יעיל ${n1(effRain)} מ"מ)` : '';
     return `<div class="ag-water">
-      <div class="ag-wl">${SVG_DROP} מומלץ היום: <b>${n1(dose)} מ"ק/ד'</b> (סה"כ <b>${n1(total)} מ"ק</b> לחלקה) · 7 ימים: <b>${n1(week)} מ"ק/ד'</b>${rainNote}</div>
+      <div class="ag-wl">${SVG_DROP} ${p.n === 3 && isWheat(p) ? 'השקיית עזר אפשרית (C9), מומלץ היום:' : 'מומלץ היום:'} <b>${n1(dose)} מ"ק/ד'</b> (סה"כ <b>${n1(total)} מ"ק</b> לחלקה) · 7 ימים: <b>${n1(week)} מ"ק/ד'</b>${rainNote}</div>
       <div class="ag-wsub">ET0 ${n1(t.et0)} מ"מ × Kc ${esc(kc.txt)}${kc.lo !== kc.hi ? ` (אמצע ${n1(kc.mid)})` : ''}${t.rain >= 1 ? ` · תחזית גשם להיום ${n1(t.rain)} מ"מ` : ''}${stale != null && stale > 1 ? ` · נתוני מזג אוויר ישנים (${stale} ימים)` : ''}</div>
     </div>`;
   }
@@ -1303,7 +1369,7 @@
     }
     if (!st) return `<div class="agro"><div class="ag-title">סטטוס אגרונומי עכשיו · ${esc(a.rules.label)}</div>${days}<p class="ag-note">${esc(note || 'אין שלב תואם כרגע')}</p></div>`;
     const kv = [];
-    if (st.kc) kv.push(`<div class="ag-kv"><span>מקדם השקיה Kc</span><b dir="auto">${esc(st.kc)}</b></div>`);
+    if (st.kc && cropIrrigated(p)) kv.push(`<div class="ag-kv"><span>מקדם השקיה Kc</span><b dir="auto">${esc(st.kc)}</b></div>`);
     if (st.swp && st.swp !== '—') kv.push(`<div class="ag-kv"><span>יעד SWP (תא לחץ)</span><b dir="auto">${esc(st.swp)}</b></div>`);
     const extra = [];
     if (st.fert && st.fert !== '—') extra.push(`<p class="ag-line"><b>דישון:</b> ${esc(st.fert)}</p>`);
@@ -1940,6 +2006,7 @@
         ${crop27
           ? `<p class="id-crop">גידול נוכחי: <strong>${esc(crop27)}</strong>${ov.variety ? ` · זן: <strong>${esc(ov.variety)}</strong>` : ''}</p>`
           : '<p class="id-crop">גידול 2027: <strong class="unc">טרם שויך</strong></p>'}
+        ${wheatIrrigationNote(p) ? `<p class="id-note">💧 ${esc(wheatIrrigationNote(p))}</p>` : ''}
         ${(ov.note || p.note) ? `<p class="id-note">📌 ${esc(ov.note || p.note)}</p>` : ''}
         ${ov.geom ? `<p class="id-note">✏️ הגבול נערך ידנית${ov.geomAt ? ' · ' + dateIL(new Date(ov.geomAt)) : ''} · שטח מדוד מהגבול: ${fmt(areaDunam(polyPoints(ov.geom)))} דונם <button type="button" class="btn small danger" id="geomResetBtn">איפוס לגבול מקורי</button></p>` : ''}
         <p class="actrow">${navRow(p)} <button type="button" class="btn small" id="repBtn">${SVG_PRINT} דוח ריסוסים להדפסה / PDF</button></p>
