@@ -18,6 +18,7 @@
     { key: 'germination', label: 'תאריך השקיית הנבטה', type: 'date' },
     { key: 'emergence', label: 'תאריך הצצה', type: 'date' },
     { key: 'pheno', label: 'שלב פנולוגי (מתעדכן שבועית)', type: 'text', placeholder: 'למשל: נביטה, שני עלים, שיבולת' },
+    { key: 'note', label: 'הערה לחלקה', type: 'text', placeholder: 'הערה קבועה לחלקה' },
   ];
 
   // פלטה בטוחה לעיוורון צבעים (בסיס Okabe-Ito), מוסיפה ירוקים/סגול למטעים
@@ -427,6 +428,51 @@
     } catch (e) { /* storage blocked */ }
   })();
 
+  // מיפוי חלקות המשך (21.12.2026, נמרוד): דירוג 14-30, כולל איחודים, חלוקת 215/216 וחלקה מושכרת
+  const SEED_MAP2_KEY = 'gadash-seed-map-20261221-v1';
+  const SEED_MAP2 = {
+    14: { crop: 'כרם קברנה סוביניון', water: 'טפטוף', branch: 'מטעים' },
+    15: { crop: 'חיטה', water: 'טפטוף' },
+    16: { crop: 'שיבולת שועל', water: 'בעל' },
+    17: { crop: 'בקיה ותלתן', water: 'בעל' },
+    38: { crop: 'חיטה', water: 'בעל' },
+    20: { crop: 'חיטה', water: 'טפטוף' },
+    21: { crop: 'חיטה', water: 'טפטוף', note: 'קרובה מאוד לצינור המוביל: בהשקיית תירס בקולחין לשמור מרחק ולהיזהר מהצינור; מותר להשקות בתחילת האביב, לתוך הקיץ משתדלים לא להשקות' },
+    22: { crop: 'תירס תחמיץ', water: 'טפטוף' },
+    23: { note: 'לא מעובד כרגע, אבל יש תשתית השקיה' },
+    24: { crop: 'חיטה', water: 'בעל' },
+    59: { crop: 'חיטה', water: 'בעל' },
+    25: { crop: 'כרם', water: 'טפטוף', branch: 'מטעים', note: '60 דונם מרלו + 10 דונם קריניאן בצד המערבי; חלקה אחת, לא לחלק' },
+    27: { crop: 'תירס תחמיץ', water: 'טפטוף', name: 'מול אגד' },
+    28: { crop: 'בקיה ותלתן', water: 'טפטוף', name: 'נקניק' },
+    30: { crop: 'חיטה', water: 'בעל', note: 'מושכרת לנתיבי ישראל לשטח תפעולי ל-3 שנים וייתכן יותר, כ-3,000 ש"ח/דונם/שנה בלי תשומות; ייתכן קציר החיטה או מסירה מיידית לפי דרישה' },
+  };
+  (function applySeedMap2() {
+    try {
+      if (localStorage.getItem(SEED_MAP2_KEY)) return;
+      for (const [n, f] of Object.entries(SEED_MAP2)) {
+        const o = overrides[n] = overrides[n] || {};
+        if (f.note && !o.note) o.note = f.note;
+        if (f.name && !o.name) o.name = f.name;
+        if (!f.crop || o.crop) continue; // כבר יש גידול (עריכה/סנכרון) - seed לא דורס
+        o.crop = f.crop;
+        o.cropSrc = 'manual';
+        o.branch = f.branch || 'גד"ש';
+        o.water = f.water;
+        delete o.variety;
+        delete o.sowing;
+        delete o.germination;
+        delete o.emergence;
+        delete o.pheno;
+        delete o.phenoAt;
+        const older = Array.isArray(o.history) ? o.history.filter((h) => h && Number(h.year) !== 2027) : [];
+        o.history = [{ year: 2027, crop: f.crop, src: 'עודכן ידנית - מיפוי חלקות 21.12.2026' }, ...older];
+      }
+      saveOverrides();
+      localStorage.setItem(SEED_MAP2_KEY, '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
   let view = { ...FULL };
   let sel = null;
   let hidden = [];
@@ -434,7 +480,8 @@
   let drag = null;
   const centers = new Map(parcels.map((p) => [p.n, bbox(p.d)]));
   const total = parcels.filter((p) => !p.inactive).reduce((s, p) => s + p.dunam, 0);
-  const inactiveTotal = parcels.filter((p) => p.inactive && !p.external).reduce((s, p) => s + p.dunam, 0);
+  const inactiveTotal = parcels.filter((p) => p.inactive && !p.external && !p.leased).reduce((s, p) => s + p.dunam, 0);
+  const leasedTotal = parcels.filter((p) => p.leased).reduce((s, p) => s + p.dunam, 0);
   const branches = BRANCHES.filter((b) => parcels.some((p) => p.branch === b));
 
   // ---- ניווט לחלקה (Waze / Google Maps): מרכז החלקה מ-Web Mercator ל-WGS84, כמו scripts/ndvi.py ----
@@ -1671,6 +1718,7 @@
         ${crop27
           ? `<p class="id-crop">גידול נוכחי: <strong>${esc(crop27)}</strong>${ov.variety ? ` · זן: <strong>${esc(ov.variety)}</strong>` : ''}</p>`
           : '<p class="id-crop">גידול 2027: <strong class="unc">טרם שויך</strong></p>'}
+        ${(ov.note || p.note) ? `<p class="id-note">📌 ${esc(ov.note || p.note)}</p>` : ''}
         <p class="actrow">${navRow(p)} <button type="button" class="btn small" id="repBtn">${SVG_PRINT} דוח ריסוסים להדפסה / PDF</button></p>
         ${agroBlock(p)}
         ${cropfix}
@@ -2176,7 +2224,7 @@
   }
 
   function renderFact() {
-    let t = `${parcels.filter((p) => !p.inactive).length} חלקות פעילות, כ-${Math.round(total).toLocaleString('he-IL')} דונם${inactiveTotal ? ` · בהכשרה: ${Math.round(inactiveTotal)} דונם` : ''}`;
+    let t = `${parcels.filter((p) => !p.inactive).length} חלקות פעילות, כ-${Math.round(total).toLocaleString('he-IL')} דונם${inactiveTotal ? ` · בהכשרה: ${Math.round(inactiveTotal)} דונם` : ''}${leasedTotal ? ` · מושכר: ${Math.round(leasedTotal)} דונם` : ''}`;
     const nd = ndviData && ndviData.parcels ? parcels.map((p) => ndviData.parcels[p.n]).filter((x) => x && x.ndvi != null && x.date).map((x) => x.date).sort() : [];
     if (nd.length) t += ` · NDVI מ־${dateIL(new Date(nd[nd.length - 1] + 'T00:00:00'))}`;
     document.getElementById('fact').textContent = t;
