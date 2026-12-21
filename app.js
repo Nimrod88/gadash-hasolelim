@@ -473,6 +473,36 @@
     } catch (e) { /* storage blocked */ }
   })();
 
+  // חלקה 213 (21.12.2026, נמרוד): גבול משורטט מצילום, מזרחית ל-214
+  const SEED_MAP3_KEY = 'gadash-seed-map-20261221b-v1';
+  const SEED_MAP3 = {
+    60: { crop: 'חיטה', water: 'בעל', note: 'ואדי באמצע החלקה; גבול משורטט מצילום 21.12.2026, לאמת מול ג׳ימי' },
+  };
+  (function applySeedMap3() {
+    try {
+      if (localStorage.getItem(SEED_MAP3_KEY)) return;
+      for (const [n, f] of Object.entries(SEED_MAP3)) {
+        const o = overrides[n] = overrides[n] || {};
+        if (f.note && !o.note) o.note = f.note;
+        if (!f.crop || o.crop) continue; // כבר יש גידול (עריכה/סנכרון) - seed לא דורס
+        o.crop = f.crop;
+        o.cropSrc = 'manual';
+        o.branch = f.branch || 'גד"ש';
+        o.water = f.water;
+        delete o.variety;
+        delete o.sowing;
+        delete o.germination;
+        delete o.emergence;
+        delete o.pheno;
+        delete o.phenoAt;
+        const older = Array.isArray(o.history) ? o.history.filter((h) => h && Number(h.year) !== 2027) : [];
+        o.history = [{ year: 2027, crop: f.crop, src: 'עודכן ידנית - מיפוי חלקות 21.12.2026' }, ...older];
+      }
+      saveOverrides();
+      localStorage.setItem(SEED_MAP3_KEY, '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
   let view = { ...FULL };
   let sel = null;
   let hidden = [];
