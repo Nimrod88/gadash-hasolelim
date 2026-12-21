@@ -319,7 +319,10 @@
     try { localStorage.setItem(LS_KEY, JSON.stringify(overrides)); } catch (e) { /* storage full/blocked */ }
     if (window.GadashSync) window.GadashSync.touch();
   }
-  const overrides = loadOverrides(); // { [n]: {name?, crop?, branch?, history?: [{year, crop}]} }
+  const overrides = loadOverrides(); // { [n]: {name?, crop?, branch?, history?: [{year, crop}], geom?, dunam?} }
+  // גבול ערוך ידנית (עורך הגבולות) גובר על גאומטריית המקור בכל מקום
+  function geomOf(p) { const o = overrides[p.n]; return (o && typeof o.geom === 'string' && o.geom.length > 10) ? o.geom : p.d; }
+  const hasGeomEdit = (p) => !!(overrides[p.n] && overrides[p.n].geom);
 
   function getName(p) { const o = overrides[p.n]; return (o && o.name) || ''; }
   function displayName(p) { return p.label || String(p.n); }
@@ -508,10 +511,15 @@
   let hidden = [];
   let editing = false;
   let drag = null;
-  const centers = new Map(parcels.map((p) => [p.n, bbox(p.d)]));
-  const total = parcels.filter((p) => !p.inactive).reduce((s, p) => s + p.dunam, 0);
-  const inactiveTotal = parcels.filter((p) => p.inactive && !p.external && !p.leased).reduce((s, p) => s + p.dunam, 0);
-  const leasedTotal = parcels.filter((p) => p.leased).reduce((s, p) => s + p.dunam, 0);
+  for (const p of parcels) { const od = overrides[p.n] && Number(overrides[p.n].dunam); if (od > 0) p.dunam = od; }
+  const centers = new Map(parcels.map((p) => [p.n, bbox(geomOf(p))]));
+  let total = 0, inactiveTotal = 0, leasedTotal = 0;
+  function recomputeTotals() {
+    total = parcels.filter((p) => !p.inactive).reduce((s, p) => s + p.dunam, 0);
+    inactiveTotal = parcels.filter((p) => p.inactive && !p.external && !p.leased).reduce((s, p) => s + p.dunam, 0);
+    leasedTotal = parcels.filter((p) => p.leased).reduce((s, p) => s + p.dunam, 0);
+  }
+  recomputeTotals();
   const branches = BRANCHES.filter((b) => parcels.some((p) => p.branch === b));
 
   // ---- ניווט לחלקה (Waze / Google Maps): מרכז החלקה מ-Web Mercator ל-WGS84, כמו scripts/ndvi.py ----
@@ -528,7 +536,7 @@
   }
   function parcelLL(p) {
     if (llCache[p.n]) return llCache[p.n];
-    const pts = polyPoints(p.d);
+    const pts = polyPoints(geomOf(p));
     let a = 0, cx = 0, cy = 0;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
       const f = pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
@@ -1494,7 +1502,7 @@
         }
         const parcel = parcels.find((p) => {
           if (p.external) return false;
-          if (!locPolygons.has(p.n)) locPolygons.set(p.n, polyPoints(p.d));
+          if (!locPolygons.has(p.n)) locPolygons.set(p.n, polyPoints(geomOf(p)));
           return insidePoly(sx, sy, locPolygons.get(p.n));
         });
         locFix = { sx, sy, accuracy, radius: accuracy / Math.cos(phi), parcel, outside };
@@ -1592,6 +1600,7 @@
     updateTiles();
     renderScale();
     renderUserLocation();
+    if (typeof renderGeomEdit === 'function') renderGeomEdit();
   }
   let moveRaf = 0;
   function scheduleMoveRender() {
@@ -1609,9 +1618,9 @@
       if (isHiddenP(p)) continue;
       const isSel = sel === p.n;
       const neutral = colorMode === 'crop' && !cropFam(p);
-      s += `<path data-n="${p.n}" d="${p.d}" fill="${fillOf(p)}" fill-opacity="${isSel ? 0.6 : neutral ? 0.22 : colorMode === 'crop' ? 0.55 : 0.35}" stroke="${isSel ? '#ffd60a' : '#ffffff'}" stroke-opacity="${isSel ? 1 : 0.9}" stroke-width="${isSel ? view.w / 220 : view.w / 600}" stroke-linejoin="round" style="cursor:pointer"/>`;
+      s += `<path data-n="${p.n}" d="${geomOf(p)}" fill="${fillOf(p)}" fill-opacity="${isSel ? 0.6 : neutral ? 0.22 : colorMode === 'crop' ? 0.55 : 0.35}" stroke="${isSel ? '#ffd60a' : '#ffffff'}" stroke-opacity="${isSel ? 1 : 0.9}" stroke-width="${isSel ? view.w / 220 : view.w / 600}" stroke-linejoin="round" style="cursor:pointer"/>`;
       if (ndviAnomaly(p))
-        s += `<path data-n="${p.n}" d="${p.d}" fill="none" stroke="#ff5a4d" stroke-width="${view.w / 280}" stroke-dasharray="${view.w / 140} ${view.w / 280}" stroke-linejoin="round" pointer-events="none"/>`;
+        s += `<path data-n="${p.n}" d="${geomOf(p)}" fill="none" stroke="#ff5a4d" stroke-width="${view.w / 280}" stroke-dasharray="${view.w / 140} ${view.w / 280}" stroke-linejoin="round" pointer-events="none"/>`;
     }
     for (const p of parcels) {
       if (isHiddenP(p)) continue;
@@ -1629,6 +1638,175 @@
     }
     parcelLayer.innerHTML = s;
     renderViewport();
+  }
+
+
+  // ---- עורך גבולות: גרירת נקודות, הוספה מאמצע צלע, מחיקה בלחיצה ארוכה/כפולה ----
+  // הגבול הערוך נשמר ב-overrides[n].geom (אותו פורמט path כמו parcels.js) ומסונכרן עם שאר העריכות.
+  let geomEdit = null; // {n, pts:[[x,y]...], origArea}
+  let geomDrag = null; // {idx, moved, longTimer, downAt, x, y}
+  let geomLastTap = { idx: -1, at: 0 };
+  const geomLayer = document.createElementNS(NS, 'g');
+  geomLayer.id = 'geomLayer';
+  svg.appendChild(geomLayer);
+  const geomBar = document.createElement('div');
+  geomBar.className = 'geom-bar'; geomBar.hidden = true;
+  mapWrap.appendChild(geomBar);
+  ['pointerdown', 'pointerup', 'wheel', 'click', 'dblclick', 'touchstart'].forEach((ev) => geomBar.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+
+  // שטח כדורי אמיתי: קואורדינטות מקומיות -> lon/lat (היפוך Mercator) -> נוסחת Chamberlain-Duquette
+  function areaDunam(pts) {
+    if (!pts || pts.length < 3) return 0;
+    const ll = pts.map(([x, y]) => {
+      const xm = x + ORIGIN_X, ym = ORIGIN_Y_MAX - y;
+      return [xm / EARTH_R, Math.atan(Math.sinh(ym / EARTH_R))];
+    });
+    let total2 = 0;
+    for (let i = 0; i < ll.length; i++) {
+      const [lon1, lat1] = ll[i], [lon2, lat2] = ll[(i + 1) % ll.length];
+      total2 += (lon2 - lon1) * (2 + Math.sin(lat1) + Math.sin(lat2));
+    }
+    return Math.abs(total2 * EARTH_R * EARTH_R / 2) / 1000;
+  }
+  const ptsToPath = (pts) => 'M' + pts.map(([x, y]) => `${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`).join('L') + 'Z';
+  const pxUnit = () => { const r = svg.getBoundingClientRect(); return r.width ? view.w / r.width : view.w / 400; }; // יחידות מפה לפיקסל מסך
+
+  function startGeomEdit(p) {
+    sel = p.n; editing = false;
+    const pts = polyPoints(geomOf(p));
+    // מסירים נקודת סגירה כפולה אם קיימת
+    if (pts.length > 3 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 0.5) pts.pop();
+    geomEdit = { n: p.n, pts, origArea: areaDunam(pts), hadEdit: hasGeomEdit(p) };
+    // זום לחלקה עם שוליים
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+    const w = Math.min(Math.max(bw * 1.5, bh * 1.5 * (FULL.w / FULL.h), MINW * 2), FULL.w);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    view = { x: cx - w / 2, y: cy - (w * (FULL.h / FULL.w)) / 2, w, h: w * (FULL.h / FULL.w) };
+    mapWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    renderMap(); renderCallout(); renderGeomBar();
+  }
+  function endGeomEdit() {
+    geomEdit = null; geomDrag = null;
+    geomLayer.innerHTML = ''; geomBar.hidden = true; geomBar.innerHTML = '';
+  }
+  function renderGeomBar() {
+    if (!geomEdit) { geomBar.hidden = true; return; }
+    const p = parcelByN.get(geomEdit.n);
+    const a = areaDunam(geomEdit.pts);
+    geomBar.hidden = false;
+    geomBar.innerHTML = `<div class="geom-info"><b>עריכת גבול · חלקה ${esc(displayName(p))}</b>
+      <span>שטח מדוד: <b id="geomArea">${fmt(a)} דונם</b> · לפני העריכה: ${fmt(geomEdit.origArea)} · רשום בחלקה: ${fmt(p.dunam)}</span>
+      <small>גרור נקודה כדי להזיז · לחץ על + באמצע צלע כדי להוסיף נקודה · לחיצה ארוכה או כפולה על נקודה מוחקת אותה</small>
+      <label class="geom-chk"><input type="checkbox" id="geomDunam"> עדכן דונם לפי מדידה (${fmt(a)})</label></div>
+      <div class="geom-actions">
+        <button type="button" class="btn primary" id="geomSave">שמור גבול</button>
+        <button type="button" class="btn" id="geomCancel">בטל</button>
+        ${geomEdit.hadEdit ? '<button type="button" class="btn danger" id="geomReset">איפוס לגבול מקורי</button>' : ''}
+      </div>`;
+    document.getElementById('geomSave').addEventListener('click', saveGeomEdit);
+    document.getElementById('geomCancel').addEventListener('click', () => { endGeomEdit(); renderMap(); renderCallout(); });
+    const gr = document.getElementById('geomReset');
+    if (gr) gr.addEventListener('click', () => resetGeom(p));
+    const chk = document.getElementById('geomDunam');
+    chk.addEventListener('change', () => { geomEdit.updateDunam = chk.checked; });
+    if (geomEdit.updateDunam) chk.checked = true;
+  }
+  function updateGeomAreaLabel() {
+    const el = document.getElementById('geomArea');
+    if (el && geomEdit) el.textContent = fmt(areaDunam(geomEdit.pts)) + ' דונם';
+    const chk = document.getElementById('geomDunam');
+    if (chk && geomEdit) chk.parentElement.lastChild.textContent = ` עדכן דונם לפי מדידה (${fmt(areaDunam(geomEdit.pts))})`;
+  }
+  function renderGeomEdit() {
+    if (!geomEdit) { if (geomLayer.innerHTML) geomLayer.innerHTML = ''; return; }
+    const u = pxUnit(), pts = geomEdit.pts;
+    let s = `<path d="${ptsToPath(pts)}" fill="rgba(255,214,10,0.25)" stroke="#ffd60a" stroke-width="${3 * u}" stroke-linejoin="round" pointer-events="none"/>`;
+    for (let i = 0; i < pts.length; i++) {
+      const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      s += `<g data-ge="mid" data-i="${i}" style="cursor:pointer"><circle cx="${mx}" cy="${my}" r="${16 * u}" fill="transparent"/><circle cx="${mx}" cy="${my}" r="${9 * u}" fill="#fff" stroke="#2f5d3a" stroke-width="${2 * u}"/><path d="M${mx - 5 * u},${my}H${mx + 5 * u}M${mx},${my - 5 * u}V${my + 5 * u}" stroke="#2f5d3a" stroke-width="${2.4 * u}" pointer-events="none"/></g>`;
+    }
+    for (let i = 0; i < pts.length; i++) {
+      const [x, y] = pts[i];
+      s += `<g data-ge="vtx" data-i="${i}" style="cursor:grab;touch-action:none"><circle cx="${x}" cy="${y}" r="${22 * u}" fill="transparent"/><circle cx="${x}" cy="${y}" r="${11 * u}" fill="#ffd60a" stroke="#1c1a17" stroke-width="${2.4 * u}"/></g>`;
+    }
+    geomLayer.innerHTML = s;
+  }
+  function geomPointerDown(e) {
+    const g = e.target.closest && e.target.closest('[data-ge]');
+    if (!g) return false;
+    e.preventDefault();
+    try { svg.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    let idx = Number(g.dataset.i);
+    if (g.dataset.ge === 'mid') {
+      const pts = geomEdit.pts, a = pts[idx], b = pts[(idx + 1) % pts.length];
+      pts.splice(idx + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+      idx = idx + 1;
+      renderGeomEdit(); updateGeomAreaLabel();
+    }
+    geomDrag = { idx, moved: false, x: e.clientX, y: e.clientY, downAt: Date.now(), longTimer: null };
+    if (g.dataset.ge === 'vtx') {
+      geomDrag.longTimer = setTimeout(() => {
+        if (geomDrag && !geomDrag.moved && geomEdit.pts.length > 3) {
+          geomEdit.pts.splice(geomDrag.idx, 1);
+          geomDrag = null; renderGeomEdit(); updateGeomAreaLabel();
+        }
+      }, 550);
+    }
+    return true;
+  }
+  function geomPointerMove(e) {
+    if (!geomDrag) return;
+    if (!geomDrag.moved && Math.hypot(e.clientX - geomDrag.x, e.clientY - geomDrag.y) < 4) return;
+    geomDrag.moved = true;
+    if (geomDrag.longTimer) { clearTimeout(geomDrag.longTimer); geomDrag.longTimer = null; }
+    const pt = svgPt(e.clientX, e.clientY);
+    geomEdit.pts[geomDrag.idx] = [pt.x, pt.y];
+    renderGeomEdit(); updateGeomAreaLabel();
+  }
+  function geomPointerUp(e) {
+    if (!geomDrag) return;
+    const d = geomDrag; geomDrag = null;
+    if (d.longTimer) clearTimeout(d.longTimer);
+    if (!d.moved) {
+      const now = Date.now();
+      if (geomLastTap.idx === d.idx && now - geomLastTap.at < 400 && geomEdit.pts.length > 3) {
+        geomEdit.pts.splice(d.idx, 1);
+        geomLastTap = { idx: -1, at: 0 };
+        renderGeomEdit(); updateGeomAreaLabel();
+        return;
+      }
+      geomLastTap = { idx: d.idx, at: now };
+    }
+    renderGeomEdit(); updateGeomAreaLabel();
+  }
+  function refreshGeomCaches(p) {
+    centers.set(p.n, bbox(geomOf(p)));
+    locPolygons.delete(p.n);
+    delete llCache[p.n];
+  }
+  function saveGeomEdit() {
+    if (!geomEdit || geomEdit.pts.length < 3) return;
+    const p = parcelByN.get(geomEdit.n);
+    const o = overrides[p.n] = overrides[p.n] || {};
+    o.geom = ptsToPath(geomEdit.pts);
+    o.geomAt = Date.now();
+    if (geomEdit.updateDunam) { o.dunam = Math.round(areaDunam(geomEdit.pts) * 10) / 10; p.dunam = o.dunam; recomputeTotals(); }
+    saveOverrides();
+    refreshGeomCaches(p);
+    endGeomEdit();
+    renderMap(); renderCallout(); renderRows(); renderFact();
+    try { renderSeason(); } catch (e) { /* not ready */ }
+  }
+  function resetGeom(p) {
+    if (!confirm(`לאפס את גבול חלקה ${displayName(p)} לגבול המקורי?`)) return;
+    const o = overrides[p.n];
+    if (o) { delete o.geom; delete o.geomAt; if (!Object.keys(o).length) delete overrides[p.n]; }
+    saveOverrides();
+    refreshGeomCaches(p);
+    endGeomEdit();
+    renderMap(); renderCallout(); renderRows();
   }
 
   function expenseBlock(p) {
@@ -1744,11 +1922,13 @@
         <div class="id-head">
           <h2>חלקה ${esc(displayName(p))}${nm ? ` · ${esc(nm)}` : ''} <span class="id-area">· ${fmt(p.dunam)} דונם</span></h2>
           <button type="button" class="btn" id="editBtn">${SVG_EDIT} עריכה</button>
+          <button type="button" class="btn" id="geomBtn">עריכת גבול</button>
         </div>
         ${crop27
           ? `<p class="id-crop">גידול נוכחי: <strong>${esc(crop27)}</strong>${ov.variety ? ` · זן: <strong>${esc(ov.variety)}</strong>` : ''}</p>`
           : '<p class="id-crop">גידול 2027: <strong class="unc">טרם שויך</strong></p>'}
         ${(ov.note || p.note) ? `<p class="id-note">📌 ${esc(ov.note || p.note)}</p>` : ''}
+        ${ov.geom ? `<p class="id-note">✏️ הגבול נערך ידנית${ov.geomAt ? ' · ' + dateIL(new Date(ov.geomAt)) : ''} · שטח מדוד מהגבול: ${fmt(areaDunam(polyPoints(ov.geom)))} דונם <button type="button" class="btn small danger" id="geomResetBtn">איפוס לגבול מקורי</button></p>` : ''}
         <p class="actrow">${navRow(p)} <button type="button" class="btn small" id="repBtn">${SVG_PRINT} דוח ריסוסים להדפסה / PDF</button></p>
         ${agroBlock(p)}
         ${cropfix}
@@ -1780,6 +1960,9 @@
           <p class="hint">מקור שכבת המקור: משרד החקלאות, עדכון ${p.upd ? dateIL(new Date(p.upd)) : 'לא ידוע'}. נתונים שערכת נשמרים במכשיר הזה.</p>
         </details>`;
       document.getElementById('editBtn').addEventListener('click', () => { editing = true; renderCallout(); });
+      document.getElementById('geomBtn').addEventListener('click', () => startGeomEdit(p));
+      const grb = document.getElementById('geomResetBtn');
+      if (grb) grb.addEventListener('click', () => resetGeom(p));
       document.getElementById('repBtn').addEventListener('click', () => showSprayReport(p));
       wireScout(p);
       wireLab(p);
@@ -1960,7 +2143,7 @@
     renderMap();
   }
 
-  function pick(n) { if (!drag || !drag.moved) { sel = sel === n ? null : n; editing = false; renderMap(); renderCallout(); } }
+  function pick(n) { if (geomEdit) return; if (!drag || !drag.moved) { sel = sel === n ? null : n; editing = false; renderMap(); renderCallout(); } }
 
   // ---- fullscreen ----
   const fsBtn = document.getElementById('fsbtn');
@@ -2050,12 +2233,14 @@
     return { d: Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1, mx: (p1.x + p2.x) / 2, my: (p1.y + p2.y) / 2 };
   }
   svg.addEventListener('pointerdown', (e) => {
+    if (geomEdit && geomPointerDown(e)) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { svg.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     if (ptrs.size === 1) { const tp = e.target.closest && e.target.closest('path[data-n]'); drag = { x: e.clientX, y: e.clientY, moved: false, n: tp ? Number(tp.dataset.n) : null }; }
     else if (ptrs.size === 2) { if (drag) drag.moved = true; else drag = { x: 0, y: 0, moved: true }; pinch = pinchState(); }
   });
   svg.addEventListener('pointermove', (e) => {
+    if (geomEdit && geomDrag) { geomPointerMove(e); return; }
     if (!ptrs.has(e.pointerId)) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.size >= 2 && pinch) {
@@ -2093,6 +2278,8 @@
   };
   // בחירת חלקה ב-pointerup: pointer capture מפנה את ה-click ל-svg ולכן click על path לא עבד
   svg.addEventListener('pointerup', (e) => {
+    if (geomEdit && geomDrag) { geomPointerUp(e); return; }
+    if (geomEdit) { endDrag(e); return; }
     if (drag && !drag.moved && ptrs.size === 1 && drag.n != null && e.button <= 0) pick(drag.n);
     endDrag(e);
   });
