@@ -325,7 +325,7 @@
   const hasGeomEdit = (p) => !!(overrides[p.n] && overrides[p.n].geom);
 
   function getName(p) { const o = overrides[p.n]; return (o && o.name) || ''; }
-  function displayName(p) { return p.label || String(p.n); }
+  function displayName(p) { const o = overrides[p.n]; return (o && o.label) || p.label || String(p.n); }
   function getCrop(p) { const o = overrides[p.n]; return (o && o.crop) || p.crop; }
   function getBranch(p) { const o = overrides[p.n]; return (o && o.branch) || p.branch; }
   // גידול עונת 2027: למטעים (כרם/זית/אבוקדו) נתון המשרד תקף; לענפים שנתיים נתון המשרד הוא היסטוריית רוטציה בלבד - ממתין לשיוך של נמרוד
@@ -595,6 +595,17 @@
       if (Array.isArray(o60.history)) o60.history = o60.history.map((h) => (h && Number(h.year) === 2027 ? { ...h, crop: 'בקיה ותלתן', src: 'עודכן ידנית - אישור נמרוד 23.12.2026' } : h));
       saveOverrides();
       localStorage.setItem('gadash-varieties-20261223-v1', '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
+  // חלקה 117, כינוי זיתים (23.12.2026, נמרוד): המספר 117, הכינוי זיתים, כמו 123 מול אגד.
+  (function applyOlives117() {
+    try {
+      if (localStorage.getItem('gadash-olives117-20261223-v1')) return;
+      const o9 = overrides[9] = overrides[9] || {};
+      o9.label = '117'; o9.name = 'זיתים';
+      saveOverrides();
+      localStorage.setItem('gadash-olives117-20261223-v1', '1');
     } catch (e) { /* storage blocked */ }
   })();
 
@@ -1360,6 +1371,115 @@
   Promise.all(WIND_SPOTS.map((s) => fetch(`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m&forecast_days=2&timezone=Asia%2FJerusalem`)
     .then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.hourly ? { name: s.name, hourly: d.hourly } : null)).catch(() => null)))
     .then((rows) => { windData = rows.filter(Boolean); if (windData.length) renderAlerts(); });
+
+
+  // ---- דף תחזית: Open-Meteo חי, 7 ימים, שני אזורים, המלצות שטח ----
+  let fcData = null, fcSpot = 0, fcLoading = false, fcUpdated = null;
+  const fcNum = (v, d) => (v == null || !isFinite(v) ? '—' : Number(v).toFixed(d || 0));
+  function fcTraffic(avg, gust) {
+    if (avg > 20 || gust >= 30) return { k: 'red', t: 'אדום, לא לרסס' };
+    if (avg >= 5 && avg <= 15) return { k: 'green', t: 'ירוק, חלון ריסוס' };
+    if (avg < 5) return { k: 'yellow', t: 'צהוב, שקט מדי, חשש אינברסיה בבוקר' };
+    return { k: 'yellow', t: 'צהוב, להיזהר מסחף' };
+  }
+  function fcHours(d, date) {
+    const H = d.hourly, out = [];
+    H.time.forEach((t, i) => {
+      if (!t.startsWith(date)) return;
+      const h = Number(t.slice(11, 13));
+      if (h < 6 || h > 20) return;
+      out.push({ h, temp: H.temperature_2m[i], rain: H.precipitation[i], prob: H.precipitation_probability[i],
+        rh: H.relative_humidity_2m[i], dew: H.dew_point_2m[i], wind: H.wind_speed_10m[i],
+        gust: H.wind_gusts_10m[i], dir: H.wind_direction_10m[i] });
+    });
+    return out;
+  }
+  function fcSprayWindow(hours) {
+    const good = hours.filter((x) => fcTraffic(x.wind, x.gust).k === 'green' && (x.rain || 0) < 0.2);
+    if (!good.length) return null;
+    let best = [good[0].h, good[0].h], cur = [good[0].h, good[0].h];
+    for (const x of good.slice(1)) {
+      if (x.h === cur[1] + 1) cur[1] = x.h;
+      else { if (cur[1] - cur[0] > best[1] - best[0]) best = cur; cur = [x.h, x.h]; }
+    }
+    if (cur[1] - cur[0] > best[1] - best[0]) best = cur;
+    return best;
+  }
+  const fcDayName = (iso, i) => i === 0 ? 'היום' : i === 1 ? 'מחר'
+    : new Date(iso + 'T12:00:00').toLocaleDateString('he-IL', { weekday: 'long' });
+  const fcDateIL = (iso) => { const p = iso.split('-'); return p[2] + '/' + p[1]; };
+  function fcRecommendations(d) {
+    const D = d.daily, recs = [];
+    for (let i = 0; i < Math.min(7, D.time.length); i++) {
+      const date = D.time[i], hours = fcHours(d, date), win = fcSprayWindow(hours);
+      const rain = D.precipitation_sum[i] || 0, prob = D.precipitation_probability_max[i];
+      const tmin = D.temperature_2m_min[i], tmax = D.temperature_2m_max[i], et0 = D.et0_fao_evapotranspiration[i];
+      const name = fcDayName(date, i) + ' ' + fcDateIL(date);
+      if (win) recs.push(`${name}: חלון ריסוס ירוק ${String(win[0]).padStart(2, '0')}:00–${String(win[1] + 1).padStart(2, '0')}:00, בכפוף לתווית החומר.`);
+      else if (i < 3) recs.push(`${name}: אין חלון ריסוס ירוק בשעות היום, לתכנן עבודות אחרות.`);
+      if (rain >= 5) recs.push(`${name}: גשם צפוי ${fcNum(rain, 1)} מ״מ${prob != null ? ` (הסתברות ${fcNum(prob)}%)` : ''}. בורטיסול כבד להימנע מכניסת כלים כבדים כשהקרקע רטובה, ולסיים זריעה מתוכננת לפני הגשם אם הקרקע מאפשרת.`);
+      else if (rain >= 1) recs.push(`${name}: גשם קל צפוי ${fcNum(rain, 1)} מ״מ. לבדוק רטיבות קרקע לפני כניסה עם כלים.`);
+      if (tmin != null && tmin <= 2) recs.push(`${name}: קרה אפשרית, מינימום ${fcNum(tmin)}°. להגן על גידולים רגישים ולדחות ריסוס בשעות הקרות.`);
+      if (tmax != null && tmax >= 35) recs.push(`${name}: חום, מקסימום ${fcNum(tmax)}°. להקדים עבודות שטח ולהקפיד על השקיה.`);
+      if (et0 != null && et0 >= 4 && rain < 1) recs.push(`${name}: ET0 ${fcNum(et0, 1)} מ״מ, יום צמא. לבדוק השקיה לפי מקדם הגידול.`);
+      const wet = hours.filter((x) => x.rh >= 85 || (x.rain || 0) >= 0.2).length;
+      if (wet >= 4 && tmin >= 10) recs.push(`${name}: לחות גבוהה או גשם לאורך שעות, סיכון לכימשון בכרם. לנטר ולשקול טיפול מונע לפי פרוטוקול הכרם.`);
+    }
+    return recs.slice(0, 10);
+  }
+  function renderForecast() {
+    const el = document.getElementById('fcBody'); if (!el) return;
+    if (!fcData && !fcLoading) { loadForecast(); }
+    if (!fcData) { el.innerHTML = '<p class="hint">טוען תחזית חיה…</p>'; return; }
+    const spot = fcData[fcSpot] || fcData[0];
+    if (!spot) { el.innerHTML = '<p class="hint">לא התקבלה תחזית. בדוק חיבור ונסה שוב.</p><button type="button" class="btn" id="fcRetry">נסה שוב</button>'; bindFc(el); return; }
+    const d = spot.data, D = d.daily;
+    let html = `<div class="seg" id="fcSeg">${WIND_SPOTS.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${i === fcSpot}">${esc(s.name)}</button>`).join('')}</div>`;
+    html += `<p class="hint">מקור: מודל Open-Meteo חי, עודכן ${fcUpdated ? fcUpdated.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : ''}. היום ומחר מדויקים יותר, מיום 3 והלאה האמינות יורדת ויש לקרוא כטווח. ההצלבה עם משרד החקלאות והשירות המטאורולוגי נעשית בסיכומי הוואטספ, לא בדף זה.</p>`;
+    html += '<h3 class="fc-h">המלצות שטח</h3><ul class="fc-recs">' + fcRecommendations(d).map((r) => `<li>${esc(r)}</li>`).join('') + '</ul>';
+    html += '<h3 class="fc-h">7 ימים קדימה</h3><div class="fc-days">';
+    for (let i = 0; i < Math.min(7, D.time.length); i++) {
+      const date = D.time[i], hours = fcHours(d, date), win = fcSprayWindow(hours);
+      const avgMax = D.wind_speed_10m_max[i], gustMax = D.wind_gusts_10m_max[i];
+      const tr = fcTraffic(avgMax || 0, gustMax || 0);
+      html += `<div class="fc-day"><b>${esc(fcDayName(date, i))} ${fcDateIL(date)}</b>
+        <span>${fcNum(D.temperature_2m_min[i])}°–${fcNum(D.temperature_2m_max[i])}°</span>
+        <span>גשם ${fcNum(D.precipitation_sum[i], 1)} מ״מ${D.precipitation_probability_max[i] != null ? ` (${fcNum(D.precipitation_probability_max[i])}%)` : ''}</span>
+        <span>רוח ממוצעת עד ${fcNum(avgMax)} קמ״ש, משבים עד ${fcNum(gustMax)} קמ״ש</span>
+        <span>ET0 ${fcNum(D.et0_fao_evapotranspiration[i], 1)} מ״מ</span>
+        <span class="fc-light ${tr.k}">${win ? `חלון ריסוס ${String(win[0]).padStart(2, '0')}:00–${String(win[1] + 1).padStart(2, '0')}:00` : tr.t}</span></div>`;
+    }
+    html += '</div>';
+    for (const off of [0, 1]) {
+      const date = isoLocal(off), hours = fcHours(d, date);
+      if (!hours.length) continue;
+      html += `<h3 class="fc-h">${off === 0 ? 'היום' : 'מחר'} שעה־שעה, ${esc(spot.name)}</h3><div class="fc-scroll"><table class="fc-table"><thead><tr><th>שעה</th><th>טמפ׳</th><th>גשם מ״מ</th><th>הסתברות</th><th>לחות</th><th>נקודת טל</th><th>רוח ממוצעת קמ״ש</th><th>משבים קמ״ש</th><th>כיוון</th><th>ריסוס</th></tr></thead><tbody>`;
+      for (const x of hours) {
+        const tr = fcTraffic(x.wind || 0, x.gust || 0);
+        html += `<tr><td>${String(x.h).padStart(2, '0')}:00</td><td>${fcNum(x.temp)}°</td><td>${fcNum(x.rain, 1)}</td><td>${x.prob == null ? '—' : fcNum(x.prob) + '%'}</td><td>${fcNum(x.rh)}%</td><td>${fcNum(x.dew)}°</td><td>${fcNum(x.wind)}</td><td>${fcNum(x.gust)}</td><td>${esc(DIR_HE[Math.round((x.dir || 0) / 45) % 8])}</td><td><span class="fc-light ${tr.k}">${tr.k === 'green' ? 'ירוק' : tr.k === 'yellow' ? 'צהוב' : 'אדום'}</span></td></tr>`;
+      }
+      html += '</tbody></table></div>';
+    }
+    html += '<p class="hint">רמזור ריסוס: ירוק רוח ממוצעת 5–15 קמ״ש, צהוב 15–20 קמ״ש או שקט מתחת ל־5, אדום מעל 20 קמ״ש או משבים 30 קמ״ש ומעלה. תמיד לפי תווית החומר, פומיות ומורד רוח.</p>';
+    html += '<button type="button" class="btn" id="fcRetry">רענן תחזית</button>';
+    el.innerHTML = html;
+    bindFc(el);
+  }
+  function bindFc(el) {
+    el.querySelectorAll('#fcSeg button').forEach((b) => b.addEventListener('click', () => { fcSpot = Number(b.dataset.i); renderForecast(); }));
+    const r = el.querySelector('#fcRetry');
+    if (r) r.addEventListener('click', () => { fcData = null; loadForecast(); });
+  }
+  function loadForecast() {
+    if (fcLoading) return;
+    fcLoading = true;
+    const hourly = 'temperature_2m,precipitation,precipitation_probability,relative_humidity_2m,dew_point_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m';
+    const daily = 'temperature_2m_min,temperature_2m_max,precipitation_sum,precipitation_probability_max,et0_fao_evapotranspiration,wind_speed_10m_max,wind_gusts_10m_max';
+    Promise.all(WIND_SPOTS.map((s) => fetch(`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&hourly=${hourly}&daily=${daily}&forecast_days=7&timezone=Asia%2FJerusalem`)
+      .then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.hourly && d.daily ? { name: s.name, data: d } : null)).catch(() => null)))
+      .then((rows) => { fcLoading = false; fcData = rows; fcUpdated = new Date(); renderForecast(); })
+      .catch(() => { fcLoading = false; fcData = []; renderForecast(); });
+  }
 
   function renderAlerts() {
     if (!alertsEl) return;
@@ -2714,6 +2834,7 @@
     document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === t)));
     try { sessionStorage.setItem('gadash-tab', t); } catch (e) { /* ignore */ }
     if (t === 'ops') { try { renderOps(); } catch (e) { /* ignore */ } }
+    if (t === 'fc') { try { renderForecast(); } catch (e) { /* ignore */ } }
     if (t === 'fin') { try { renderSeason(); renderFin(); } catch (e) { /* ignore */ } }
     if (scroll !== false) window.scrollTo({ top: 0 });
   }

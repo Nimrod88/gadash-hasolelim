@@ -15,7 +15,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="גד״ש נטופה">
-<link rel="stylesheet" href="style.css?v=57">
+<link rel="stylesheet" href="style.css?v=59">
 </head>
 <body>
 <main class="card">
@@ -32,6 +32,7 @@
     <button type="button" data-tab="fin">כספים</button>
     <button type="button" data-tab="ord">הזמנות</button>
     <button type="button" data-tab="ops">תפעול</button>
+    <button type="button" data-tab="fc">תחזית</button>
     <button type="button" data-tab="data">נתונים</button>
   </nav>
 
@@ -149,6 +150,11 @@
     <p class="caption">ההזמנות נשמרות באפליקציה ולא נשלחות אוטומטית. מכרטיס ההזמנה אפשר ללחוץ "שלח בוואטסאפ" ולשלוח לקבלן הודעה מוכנה. כשמסמנים "בוצע" אפשר להזין עלות, והעבודה נרשמת ביומן של כל חלקה (כולל עלות, שנכנסת לרווחיות).</p>
   </section>
 
+  <section id="fcSec" data-tab="fc">
+    <h2 class="group">תחזית לאזור ותכנון עבודות שטח</h2>
+    <div id="fcBody"><p class="hint">טוען תחזית…</p></div>
+  </section>
+
   <section class="data-tools" data-tab="data">
     <h2 class="group">הנתונים שלי</h2>
     <p class="caption">עריכות (שמות חלקות, גידולים, תאריכים) ויומן הגידול נשמרים על המכשיר, וכשמחוברים לענן (כפתור ☁ למעלה) מסונכרנים אליו אוטומטית. בלי התחברות הם נשארים במכשיר הזה בלבד. כדאי לייצא מדי פעם כגיבוי (כולל חשבוניות ותעודות שקילה), ואפשר לייבא במכשיר אחר.</p>
@@ -171,7 +177,7 @@
 <div class="sync-sheet" id="syncSheet" hidden></div>
 <script src="sync-config.js?v=53"></script>
 <script src="sync.js?v=53"></script>
-<script src="app.js?v=53"></script>
+<script src="app.js?v=59"></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });</script>
 </body>
 </html>

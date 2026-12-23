@@ -417,3 +417,16 @@ a.btn { text-decoration: none; }
 .hs-voice { position: absolute; bottom: 28px; right: 6px; left: 6px; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 10px; background: rgba(14,21,18,0.88); color: #fff; font-size: 14px; }
 .hs-voice[hidden] { display: none; }
 .hs-voice button { border: 1px solid rgba(255,255,255,0.4); border-radius: 8px; background: transparent; color: #fff; font: inherit; padding: 4px 10px; cursor: pointer; white-space: nowrap; }
+
+/* דף תחזית */
+.fc-h { margin: 14px 0 6px; font-size: 16px; }
+.fc-recs { margin: 0; padding-inline-start: 20px; font-size: 14.5px; line-height: 1.55; }
+.fc-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.fc-day { border: 1px solid #d8d2c4; border-radius: 8px; padding: 8px 10px; background: #fff; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.fc-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.fc-table { border-collapse: collapse; width: 100%; font-size: 13px; background: #fff; }
+.fc-table th, .fc-table td { border: 1px solid #e3ddcf; padding: 5px 7px; text-align: center; white-space: nowrap; }
+.fc-light { border-radius: 999px; padding: 1px 8px; font-weight: 700; font-size: 12.5px; }
+.fc-light.green { background: #dcefe0; color: #1e5c2e; }
+.fc-light.yellow { background: #fdf0c8; color: #7a5a00; }
+.fc-light.red { background: #f9dcdc; color: #8c1d1d; }
