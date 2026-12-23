@@ -13,7 +13,7 @@
   // Stage-2 note: 'emergence' + 'pheno' should feed NDVI alert logic
   // (low NDVI is expected before emergence / at sowing).
   const CUSTOM_FIELDS = [
-    { key: 'variety', label: 'זן', type: 'text' },
+    { key: 'variety', label: 'זן (לכל החלקה, בלי תת־חלקה)', type: 'text', placeholder: 'למשל: ליטל, דניאלה, C9' },
     { key: 'sowing', label: 'תאריך זריעה', type: 'date' },
     { key: 'germination', label: 'תאריך השקיית הנבטה', type: 'date' },
     { key: 'emergence', label: 'תאריך הצצה', type: 'date' },
@@ -581,6 +581,23 @@
     } catch (e) { /* storage blocked */ }
   })();
 
+  // זני אבטיח לגרעינים וכינויים (23.12.2026, נמרוד): זן לכל חלקה, בלי תתי-חלקות.
+  (function applyVarieties20261223() {
+    try {
+      if (localStorage.getItem('gadash-varieties-20261223-v1')) return;
+      const setVar = (n, variety) => { const o = overrides[n] = overrides[n] || {}; o.variety = variety; delete o.splits; };
+      setVar(2, 'ליטל');       // 260 מערב, 300 דונם
+      setVar(7, 'דניאלה');     // 134
+      setVar(26, 'דניאלה');    // 201 דרום
+      const o27 = overrides[27] = overrides[27] || {}; o27.name = 'מול אגד';
+      const o60 = overrides[60] = overrides[60] || {};
+      o60.name = 'יעור'; o60.crop = 'בקיה ותלתן'; o60.cropSrc = 'manual'; o60.water = 'בעל';
+      if (Array.isArray(o60.history)) o60.history = o60.history.map((h) => (h && Number(h.year) === 2027 ? { ...h, crop: 'בקיה ותלתן', src: 'עודכן ידנית - אישור נמרוד 23.12.2026' } : h));
+      saveOverrides();
+      localStorage.setItem('gadash-varieties-20261223-v1', '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
   let view = { ...FULL };
   let sel = null;
   let hidden = [];
@@ -857,7 +874,7 @@
     const subs = subsOf(p), sum = subs.reduce((t, s) => t + (Number(s.dunam) || 0), 0);
     const diff = Math.round((sum - p.dunam) * 10) / 10;
     const ind = !subs.length ? '' : Math.abs(diff) < 0.5 ? `<p class="hint ok">הסכום תואם: ${fmt(sum)} דונם.</p>` : `<p class="hint split-warn">סכום התתי-חלקות ${fmt(sum)} דונם, שטח החלקה ${fmt(p.dunam)} (${diff > 0 ? 'עודף' : 'חסר'} ${fmt(Math.abs(diff))} דונם).${diff < 0 ? ' היתרה נספרת בגידול הראשי.' : ''}</p>`;
-    return `<details class="acc" id="splitAcc"><summary>תתי-חלקות וזנים${subs.length ? ` (${subs.length})` : ''}</summary>
+    return `<details class="acc" id="splitAcc"><summary>תתי-חלקות (רק אם החלקה מחולקת)${subs.length ? ` (${subs.length})` : ''}</summary>
       ${subs.map((s, i) => `<div class="split-row" data-id="${esc(s.id)}"><b>${esc(subTag(p, s, i))}</b>
         <label>שם<input type="text" data-f="label" value="${esc(s.label || '')}" placeholder="א'"></label>
         <label>דונם<input type="number" data-f="dunam" inputmode="decimal" value="${esc(s.dunam ?? '')}"></label>
