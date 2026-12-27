@@ -1798,12 +1798,107 @@
     circle.setAttribute('class', cls); userLocLayer.appendChild(circle);
     return circle;
   };
-  const locAccuracy = locCircle('loc-accuracy'), locPulse = locCircle('loc-pulse'), locDot = locCircle('loc-dot');
+  const locAccuracy = locCircle('loc-accuracy');
+  // חרוט כיוון כמו במפות: משפך מהנקודה לכיוון שהטלפון פונה אליו (צפון = למעלה).
+  // היחידה היא רדיוס 1 ומוגדלת בזמן הרינדור לגודל קבוע בפיקסלים, כמו הנקודה.
+  const locConeDefs = document.createElementNS(NS, 'defs');
+  const locConeGrad = document.createElementNS(NS, 'radialGradient');
+  locConeGrad.setAttribute('id', 'locConeGrad');
+  locConeGrad.setAttribute('gradientUnits', 'userSpaceOnUse');
+  locConeGrad.setAttribute('cx', '0'); locConeGrad.setAttribute('cy', '0'); locConeGrad.setAttribute('r', '1');
+  for (const [offset, opacity] of [['0', '0.45'], ['0.65', '0.22'], ['1', '0']]) {
+    const stop = document.createElementNS(NS, 'stop');
+    stop.setAttribute('offset', offset);
+    stop.setAttribute('stop-color', '#1a73e8');
+    stop.setAttribute('stop-opacity', opacity);
+    locConeGrad.appendChild(stop);
+  }
+  locConeDefs.appendChild(locConeGrad);
+  userLocLayer.appendChild(locConeDefs);
+  const locCone = document.createElementNS(NS, 'g');
+  locCone.setAttribute('class', 'loc-cone');
+  locCone.setAttribute('visibility', 'hidden');
+  const locConePath = document.createElementNS(NS, 'path');
+  // גזרה של ±28° סביב ציר הצפון (0,-1), ברדיוס 1.
+  const coneHalf = 28 * Math.PI / 180, coneSin = Math.sin(coneHalf).toFixed(4), coneCos = Math.cos(coneHalf).toFixed(4);
+  locConePath.setAttribute('d', `M0 0 L${-coneSin} ${-coneCos} A1 1 0 0 1 ${coneSin} ${-coneCos} Z`);
+  locConePath.setAttribute('fill', 'url(#locConeGrad)');
+  locCone.appendChild(locConePath);
+  userLocLayer.appendChild(locCone);
+  const locPulse = locCircle('loc-pulse'), locDot = locCircle('loc-dot');
   const locPolygons = new Map();
   const locRad = Math.PI / 180;
   // מרכז היישוב, GeoNames 294844, להערכת מרחק בקו אווירי בלבד.
   const locHome = { lat: 32.75090, lon: 35.23716 };
   let locEnabled = false, locFollow = false, locWatch = null, locEpoch = 0, locFix = null;
+  // כיוון החרוט: מצפן המכשיר קודם (עובד גם בעמידה), כיוון GPS מתנועה כגיבוי.
+  // נשמר בזיכרון הדף בלבד, כמו המיקום עצמו.
+  let compassHeading = null, compassAt = 0, gpsHeading = null, gpsHeadingAt = 0, gpsSpeed = 0;
+  let compassListening = false, compassPermission = 'unknown', coneRaf = 0, compassStaleTimer = 0;
+  const normHeading = (deg) => ((deg % 360) + 360) % 360;
+  // החלקה מעגלית נגד רעידת מצפן, בלי לקפוץ דרך 0/360.
+  function smoothHeading(prev, next, alpha) {
+    if (prev === null || !Number.isFinite(prev)) return normHeading(next);
+    const delta = ((next - prev + 540) % 360) - 180;
+    return normHeading(prev + delta * alpha);
+  }
+  function effectiveHeading() {
+    const now = Date.now();
+    if (compassHeading !== null && now - compassAt < 3000) return compassHeading;
+    if (gpsHeading !== null && gpsSpeed > 0.5 && now - gpsHeadingAt < 6000) return gpsHeading;
+    return null;
+  }
+  function scheduleConeRender() {
+    if (coneRaf) return;
+    coneRaf = requestAnimationFrame(() => { coneRaf = 0; renderUserLocation(); });
+  }
+  function onDeviceOrientation(event) {
+    if (!locEnabled || document.hidden) return;
+    let heading = null;
+    if (Number.isFinite(event.webkitCompassHeading)) {
+      // iOS: מעלות עם כיוון השעון מצפון. דיוק שלילי = מצפן לא מכויל, לא סומכים עליו.
+      if (Number.isFinite(event.webkitCompassAccuracy) && event.webkitCompassAccuracy < 0) return;
+      heading = event.webkitCompassHeading;
+    } else if ((event.absolute || event.type === 'deviceorientationabsolute') && Number.isFinite(event.alpha)) {
+      // Android: alpha נגד כיוון השעון מצפון, רק כשהוא מוחלט (יחסי לא אומר כלום על צפון).
+      heading = 360 - event.alpha;
+    } else return;
+    // פיצוי על סיבוב המסך (לרוחב), כדי שהחרוט יצביע לאן שראש המסך פונה.
+    const screenAngle = (window.screen && screen.orientation && Number.isFinite(screen.orientation.angle))
+      ? screen.orientation.angle : (Number.isFinite(window.orientation) ? window.orientation : 0);
+    const next = smoothHeading(compassHeading, normHeading(heading + screenAngle), 0.35);
+    const changed = compassHeading === null || Math.abs(((next - compassHeading + 540) % 360) - 180) >= 1;
+    compassHeading = next; compassAt = Date.now();
+    if (changed) scheduleConeRender();
+    // אם המצפן מפסיק לשדר, החרוט ייעלם במקום להצביע לכיוון ישן.
+    clearTimeout(compassStaleTimer);
+    compassStaleTimer = setTimeout(scheduleConeRender, 3200);
+  }
+  function startCompass() {
+    if (compassListening || !locEnabled || document.hidden) return;
+    if (typeof DeviceOrientationEvent === 'undefined') return;
+    if (typeof DeviceOrientationEvent.requestPermission === 'function' && compassPermission !== 'granted') return;
+    window.addEventListener('deviceorientationabsolute', onDeviceOrientation);
+    window.addEventListener('deviceorientation', onDeviceOrientation);
+    compassListening = true;
+  }
+  function stopCompass() {
+    clearTimeout(compassStaleTimer);
+    if (!compassListening) return;
+    window.removeEventListener('deviceorientationabsolute', onDeviceOrientation);
+    window.removeEventListener('deviceorientation', onDeviceOrientation);
+    compassListening = false;
+  }
+  // ב-iOS חייבים לבקש הרשאת מצפן מתוך לחיצת המשתמש; לא חוסם את המיקום אם נדחה.
+  function requestCompass() {
+    if (typeof DeviceOrientationEvent === 'undefined') return;
+    if (typeof DeviceOrientationEvent.requestPermission !== 'function') { compassPermission = 'granted'; startCompass(); return; }
+    if (compassPermission === 'granted') { startCompass(); return; }
+    if (compassPermission === 'denied') return;
+    DeviceOrientationEvent.requestPermission()
+      .then((state) => { compassPermission = state === 'granted' ? 'granted' : 'denied'; if (compassPermission === 'granted') startCompass(); })
+      .catch(() => { compassPermission = 'denied'; });
+  }
 
   function locDistanceKm(lat, lon) {
     const a = Math.sin((lat - locHome.lat) * locRad / 2) ** 2 +
@@ -1832,6 +1927,15 @@
     const dotR = scale > 0 ? 6 / scale : view.w / 65;
     userLocLayer.setAttribute('transform', `translate(${sx} ${sy})`);
     locAccuracy.setAttribute('r', radius); locDot.setAttribute('r', dotR); locPulse.setAttribute('r', dotR);
+    const heading = effectiveHeading();
+    if (heading === null) {
+      locCone.setAttribute('visibility', 'hidden');
+    } else {
+      // אורך קבוע בפיקסלים (כ־34) בכל זום, מסובב מהצפון עם כיוון השעון.
+      const coneR = scale > 0 ? 34 / scale : view.w / 12;
+      locCone.setAttribute('visibility', 'visible');
+      locCone.setAttribute('transform', `rotate(${heading.toFixed(1)}) scale(${coneR})`);
+    }
     const label = parcel && (getName(parcel) || getCrop27(parcel));
     const place = parcel ? `אתה בחלקה ${displayName(parcel)}${label ? ' · ' + label : ''}` : 'מחוץ לחלקות';
     setLocBadge(`${place} (דיוק ±${Math.round(accuracy)} מ׳)`, parcel);
@@ -1851,6 +1955,8 @@
     if (locWatch !== null) navigator.geolocation.clearWatch(locWatch);
     locWatch = null;
     locFix = null;
+    stopCompass();
+    compassHeading = null; gpsHeading = null; gpsSpeed = 0;
     renderUserLocation();
   }
   function stopLocation(text = '') {
@@ -1859,6 +1965,7 @@
   }
   function startLocWatch() {
     if (!locEnabled || document.hidden || locWatch !== null) return;
+    startCompass();
     const epoch = ++locEpoch;
     const current = () => locEnabled && !document.hidden && locEpoch === epoch;
     setLocBadge('מחפש מיקום…', null);
@@ -1873,6 +1980,12 @@
         if (!current()) return;
         const { latitude: lat, longitude: lon, accuracy } = coords;
         if (![lat, lon, accuracy].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || accuracy < 0) { onError({ code: 2 }); return; }
+        // כיוון תנועה מה-GPS כגיבוי לחרוט כשאין מצפן; בעמידה הוא לא אמין.
+        gpsSpeed = Number.isFinite(coords.speed) ? coords.speed : 0;
+        if (Number.isFinite(coords.heading) && gpsSpeed > 0.5) {
+          gpsHeading = smoothHeading(gpsHeading, normHeading(coords.heading), 0.5);
+          gpsHeadingAt = Date.now();
+        }
         const firstInRange = !locFix || locFix.outside;
         const phi = Math.max(-85.05112878, Math.min(85.05112878, lat)) * locRad;
         const sx = EARTH_R * lon * locRad - ORIGIN_X;
@@ -1901,8 +2014,10 @@
     if (!navigator.geolocation) { setLocBadge('המכשיר לא תומך במיקום בדפדפן הזה.', null); return; }
     if (!locEnabled) {
       locEnabled = locFollow = true;
+      requestCompass();
       updateLocButton(); startLocWatch();
     } else if (!locFollow && locFix && !locFix.outside) {
+      requestCompass();
       locFollow = true; updateLocButton(); centerOnLoc(true);
     } else stopLocation();
   });
