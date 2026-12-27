@@ -1891,14 +1891,29 @@
       if (ndviAnomaly(p))
         s += `<path data-n="${p.n}" d="${geomOf(p)}" fill="none" stroke="#ff5a4d" stroke-width="${view.w / 280}" stroke-dasharray="${view.w / 140} ${view.w / 280}" stroke-linejoin="round" pointer-events="none"/>`;
     }
+    // שם גידול קצר מתחת למספר החלקה, כדי שייכנס לראש בלי להסתיר את המפה.
+    // רק גידול 2027 המשויך (getCrop27): בלי גידול משויך לא מציגים ניחוש מהיסטוריית הרוטציה.
+    const mapCropLabel = (crop) => ({
+      'תירס תחמיץ': 'תירס',
+      'בקיה ותלתן': 'בקיה־תלתן',
+      'בקיה-תלתן': 'בקיה־תלתן',
+    }[String(crop || '').trim()] || String(crop || '').trim());
+    const cropHalo = `paint-order:stroke;stroke:rgba(0,0,0,0.75);stroke-width:${fs / 5};stroke-linejoin:round`;
     for (const p of parcels) {
       if (isHiddenP(p)) continue;
       if (!(p.dunam >= 80 * (view.w / FULL.w) || sel === p.n)) continue;
       const c = centers.get(p.n);
       const nm = getName(p);
-      s += `<text x="${c.cx}" y="${c.cy}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" pointer-events="none" style="font-weight:700;${halo}">${esc(displayName(p))}</text>`;
-      if (nm && view.w < FULL.w * 0.5)
-        s += `<text x="${c.cx}" y="${c.cy + fs * 1.15}" font-size="${fs * 0.85}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" pointer-events="none" style="${halo}">${esc(nm)}</text>`;
+      const crop = mapCropLabel(getCrop27(p));
+      const showName = !!(nm && view.w < FULL.w * 0.5);
+      // מרכזים את בלוק התווית (מספר + גידול + כינוי בזום) סביב מרכז החלקה
+      const lines = 1 + (crop ? 1 : 0) + (showName ? 1 : 0);
+      const topY = c.cy - ((lines - 1) * fs * 1.08) / 2;
+      s += `<text x="${c.cx}" y="${topY}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" pointer-events="none" style="font-weight:700;${halo}">${esc(displayName(p))}</text>`;
+      if (crop)
+        s += `<text x="${c.cx}" y="${topY + fs * 1.08}" font-size="${fs * 0.72}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" pointer-events="none" style="font-weight:600;${cropHalo}">${esc(crop)}</text>`;
+      if (showName)
+        s += `<text x="${c.cx}" y="${topY + fs * 1.08 * (crop ? 2 : 1)}" font-size="${fs * 0.85}" text-anchor="middle" dominant-baseline="central" fill="#ffffff" pointer-events="none" style="${halo}">${esc(nm)}</text>`;
     }
     for (const p of parcels) {
       if (isHiddenP(p) || !hasOpenScout(p.n)) continue;
