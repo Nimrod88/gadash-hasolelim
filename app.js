@@ -1092,14 +1092,29 @@
     const a = found[0][1], b = found[found.length - 1][1], cur = new Date().getMonth();
     return a <= b ? (cur >= a && cur <= b) : (cur >= a || cur <= b);
   }
+  const PROTOCOL_MAP = [
+    [/חיטה/, 'חיטה'], [/שיבולת/, 'שיבולת שועל'], [/בקיה|תלתן/, 'בקיה'], [/תירס/, 'תירס'],
+    [/ענב|כרם|גפן/, 'כרם'], [/אבטיח|מללי/, 'אבטיח'], [/קצח/, 'קצח'], [/חמני/, 'חמניות'],
+    [/בוטנ|אגוזי אדמה/, 'אגוזי אדמה'], [/כותנה/, 'כותנה'],
+  ];
+  function protocolKey(crop) {
+    if (!crop) return null;
+    for (const [re, k] of PROTOCOL_MAP) if (re.test(crop)) return k;
+    return null;
+  }
   function protocolBlock(p) {
-    const key = shahamKey(getCrop27(p));
+    const key = protocolKey(getCrop27(p));
     const pr = key && protocols && protocols.crops && protocols.crops[key];
     if (!pr) return '';
-    return `<details class="acc proto"><summary>פרוטוקול אגרונומי · ${esc(pr.label)}</summary>
-      <div class="proto-secs">${pr.sections.map((s) => {
+    const ppis = '<p class="proto-ppis">חובה לאמת רישוי עדכני, מינון ו-PHI במאגר PPIS לפני כל ריסוס</p>';
+    const links = [pr.docUrl ? `<a href="${esc(pr.docUrl)}" target="_blank" rel="noopener">מסמך אב (Google Docs)</a>` : '', pr.notebookUrl ? `<a href="${esc(pr.notebookUrl)}" target="_blank" rel="noopener">NotebookLM</a>` : ''].filter(Boolean).join(' · ');
+    return `<details class="acc proto"><summary>פרוטוקול אגרונומי · ${esc(pr.label)}${pr.status ? ` <span class="nowtag">${esc(pr.status)}</span>` : ''}</summary>
+      ${pr.warning ? `<p class="proto-warn">${esc(pr.warning)}</p>` : ''}
+      ${links ? `<p class="hint">${links}</p>` : ''}
+      <div class="proto-secs">${(pr.sections || []).map((s) => {
         const now = sectionIsNow(s.h);
-        return `<details class="proto-sec${now ? ' now' : ''}"${now ? ' open' : ''}><summary>${esc(s.h)}${now ? ' <span class="nowtag">עכשיו</span>' : ''}</summary><div class="proto-body">${s.html}</div></details>`;
+        const plant = /הגנת הצומח|הדברת|ניטור/.test(s.h);
+        return `<details class="proto-sec${now ? ' now' : ''}"${now ? ' open' : ''}><summary>${esc(s.h)}${now ? ' <span class="nowtag">עכשיו</span>' : ''}</summary><div class="proto-body">${plant ? ppis : ''}${s.html}</div></details>`;
       }).join('')}</div>
       <p class="hint">${esc(protocols.source)} · מידע מנחה, לא תחליף לשיקול דעת אגרונומי ולתווית התכשיר</p>
     </details>`;

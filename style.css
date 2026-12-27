@@ -436,3 +436,5 @@ a.btn { text-decoration: none; }
 .fj-filters { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin: 10px 0; }
 .fj-filters select, .ord-form select { font: inherit; padding: 8px; border: 1px solid #d8d2c4; border-radius: 8px; background: #fff; max-width: 100%; }
 .fj-open { display: flex; gap: 6px; align-items: center; padding: 8px 0; font-size: 14px; }
+
+.proto-ppis,.proto-warn{font-size:13px;font-weight:700;padding:6px 8px;border-radius:8px;margin:6px 0}.proto-ppis{background:#fef3c7;color:#92400e}.proto-warn{background:#fee2e2;color:#991b1b}
