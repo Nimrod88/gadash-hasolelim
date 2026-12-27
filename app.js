@@ -689,6 +689,16 @@
       localStorage.setItem('gadash-fieldjournal-seed-20261227-v1', '1');
     } catch (e) { /* storage blocked */ }
   })();
+  // זרע נוסף (27.12.2026, נמרוד אישר): חלקה 132 = n3, חיטה קשה.
+  (function seedFieldJournal20261227b() {
+    try {
+      if (localStorage.getItem('gadash-fieldjournal-seed-20261227-v2')) return;
+      const o = { id: 2026122703, date: '2026-12-27', cat: 'עשבים', pheno: 'כ־5 עלים', note: 'אוריאה פוזרה מהמטוס ונראית על הקרקע. גדילנים כבר לא קטנים בתוך השטח.', treatment: 'לתכנן טיפול בעשבים רחבי עלים מול ג׳ימי/דני לפי תווית', owner: '', due: '' };
+      if (!scoutOf(3).some((x) => x.id === o.id)) (scout[3] = scout[3] || []).push(o);
+      saveScout();
+      localStorage.setItem('gadash-fieldjournal-seed-20261227-v2', '1');
+    } catch (e) { /* storage blocked */ }
+  })();
   const scoutMeta = (o) => [o.pheno ? 'שלב: ' + o.pheno : '', o.treatment ? 'טיפול נדרש: ' + o.treatment : '', o.owner ? 'אחראי: ' + o.owner : '', o.due ? 'מועד: ' + isoIL(o.due) : ''].filter(Boolean).join(' · ');
   // תמונות: דחיסה בדפדפן (רוחב מקס׳ 800, JPEG 0.65) ושמירה ב-IndexedDB
   let photoDb = null;
