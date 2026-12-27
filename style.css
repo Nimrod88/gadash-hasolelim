@@ -430,3 +430,8 @@ a.btn { text-decoration: none; }
 .fc-light.green { background: #dcefe0; color: #1e5c2e; }
 .fc-light.yellow { background: #fdf0c8; color: #7a5a00; }
 .fc-light.red { background: #f9dcdc; color: #8c1d1d; }
+
+/* יומן שטח */
+.fj-filters { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; margin: 10px 0; }
+.fj-filters select, .ord-form select { font: inherit; padding: 8px; border: 1px solid #d8d2c4; border-radius: 8px; background: #fff; max-width: 100%; }
+.fj-open { display: flex; gap: 6px; align-items: center; padding: 8px 0; font-size: 14px; }

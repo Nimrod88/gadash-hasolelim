@@ -669,10 +669,27 @@
   const LS_SCOUT = 'gadash-scout-v1';
   let scout = {};
   try { const c = JSON.parse(localStorage.getItem(LS_SCOUT)); if (c && typeof c === 'object' && !Array.isArray(c)) scout = c; } catch (e) { /* none */ }
-  const SC_CATS = ['עשבים', 'מזיקים ומחלות', 'נזילה והשקיה', 'ניקוז וקרקע', 'וירוס בכרם', 'אחר'];
+  const SC_CATS = ['עשבים', 'מזיקים ומחלות', 'נביטה והתבססות', 'עכברים ומכרסמים', 'נזילה והשקיה', 'ניקוז וקרקע', 'וירוס בכרם', 'אחר'];
   function saveScout() { try { localStorage.setItem(LS_SCOUT, JSON.stringify(scout)); } catch (e) { /* full */ } if (window.GadashSync) window.GadashSync.touch(); }
   const scoutOf = (n) => scout[n] || [];
   const hasOpenScout = (n) => scoutOf(n).some((o) => !o.done);
+  // זרע יומן שטח (27.12.2026, נמרוד): שני רישומים מהסיור, פעם אחת בלבד.
+  // 206 = n12, 260 מזרח = n4 (label הוא מספר החלקה המוצג).
+  (function seedFieldJournal20261227() {
+    try {
+      if (localStorage.getItem('gadash-fieldjournal-seed-20261227-v1')) return;
+      const seeds = [
+        [12, { id: 2026122701, date: '2026-12-27', cat: 'נביטה והתבססות', note: 'בעיות נביטה. ג׳ימי זרע חלקים מחדש. חורי עכברים בצד הדרומי ליד מאגר אשכול.', treatment: 'מעקב התאוששות', owner: '', due: '' }],
+        [4, { id: 2026122702, date: '2026-12-27', cat: 'עשבים', pheno: '3–4 עלים', note: 'עשבים רבים בשוליים ותחילת נביטות בתוך השטח, גדילנים ועוד.', treatment: 'לתכנן טיפול בעשבים', owner: '', due: '' }],
+      ];
+      for (const [n, o] of seeds) {
+        if (!scoutOf(n).some((x) => x.id === o.id)) (scout[n] = scout[n] || []).push(o);
+      }
+      saveScout();
+      localStorage.setItem('gadash-fieldjournal-seed-20261227-v1', '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+  const scoutMeta = (o) => [o.pheno ? 'שלב: ' + o.pheno : '', o.treatment ? 'טיפול נדרש: ' + o.treatment : '', o.owner ? 'אחראי: ' + o.owner : '', o.due ? 'מועד: ' + isoIL(o.due) : ''].filter(Boolean).join(' · ');
   // תמונות: דחיסה בדפדפן (רוחב מקס׳ 800, JPEG 0.65) ושמירה ב-IndexedDB
   let photoDb = null;
   function photoOpen() {
@@ -702,12 +719,16 @@
   function renderScoutSection(p) {
     const list = scoutOf(p.n).slice().sort((a, b) => (!!a.done - !!b.done) || b.date.localeCompare(a.date) || b.id - a.id);
     const open = list.filter((o) => !o.done).length;
-    return `<details class="acc" id="scAcc"${open ? ' open' : ''}><summary>תצפיות שטח${list.length ? ` (${open ? open + ' פתוחות' : list.length}` + ')' : ''}</summary>
+    return `<details class="acc" id="scAcc"${open ? ' open' : ''}><summary>יומן שטח — תצפיות ובעיות${list.length ? ` (${open ? open + ' פתוחות' : list.length}` + ')' : ''}</summary>
       <details class="acc sc-new"><summary>+ תצפית חדשה</summary>
         <div class="ord-form">
           <label class="ord-lbl">תאריך <input type="date" id="sc-date" value="${todayStr()}"></label>
           <select id="sc-cat">${SC_CATS.map((c) => `<option>${esc(c)}</option>`).join('')}</select>
-          <input type="text" id="sc-note" placeholder="הערה קצרה">
+          <input type="text" id="sc-pheno" placeholder="שלב פנולוגי (למשל: 3–4 עלים)">
+          <input type="text" id="sc-note" placeholder="מה ראיתי / הבעיה">
+          <input type="text" id="sc-treatment" placeholder="טיפול נדרש (רשות)">
+          <input type="text" id="sc-owner" placeholder="אחראי (רשות)">
+          <label class="ord-lbl">מועד לטיפול <input type="date" id="sc-due"></label>
           <div class="sc-btns"><button type="button" class="btn small" id="sc-gps">${SVG_PIN} שמור מיקום נוכחי</button><span class="hint" id="sc-gpsout"></span></div>
           <div class="sc-btns"><label class="btn small sc-photo">${SVG_CAM} צלם / בחר תמונה<input type="file" accept="image/*" capture="environment" id="sc-file" hidden></label><span class="hint" id="sc-fileout"></span></div>
           <button type="button" class="btn primary" id="sc-add">שמור תצפית</button>
@@ -717,6 +738,7 @@
       <div class="sc-list">${list.length ? list.map((o) => `<div class="sc-item${o.done ? ' done' : ''}" data-id="${o.id}">
         <div class="sc-head"><b>${esc(o.cat)}</b> <span class="mp-muted">${esc(isoIL(o.date))}${o.done ? ' · טופל' + (o.doneAt ? ' ' + esc(isoIL(o.doneAt)) : '') : ''}</span></div>
         ${o.note ? `<div>${esc(o.note)}</div>` : ''}
+        ${scoutMeta(o) ? `<div class="mp-muted">${esc(scoutMeta(o))}</div>` : ''}
         ${o.gps ? `<div class="mp-muted">${SVG_PIN} <a href="https://www.google.com/maps?q=${o.gps.lat},${o.gps.lon}" target="_blank" rel="noopener">מיקום (דיוק ${Math.round(o.gps.acc || 0)} מ׳)</a></div>` : ''}
         ${o.photo ? `<img class="sc-img" data-pid="${o.id}" alt="תמונת תצפית" hidden>` : ''}
         <div class="sc-act"><button type="button" class="btn small" data-act="${o.done ? 'reopen' : 'done'}">${o.done ? 'פתח מחדש' : 'סמן כטופל'}</button><button type="button" class="log-del" data-act="del" aria-label="מחק">${SVG_X}</button></div></div>`).join('') : '<p class="hint">אין תצפיות. לחץ על "+ תצפית חדשה".</p>'}</div>
@@ -743,11 +765,11 @@
       const date = $s('sc-date').value, note = $s('sc-note').value.trim(), msg = $s('sc-msg');
       if (!date) { msg.textContent = 'חסר תאריך'; return; }
       if (!note && !photoData && !gps) { msg.textContent = 'הוסף הערה, תמונה או מיקום'; return; }
-      const o = { id: Date.now(), date, cat: $s('sc-cat').value, note };
+      const o = { id: Date.now(), date, cat: $s('sc-cat').value, pheno: $s('sc-pheno').value.trim(), note, treatment: $s('sc-treatment').value.trim(), owner: $s('sc-owner').value.trim(), due: $s('sc-due').value || '' };
       if (gps) o.gps = gps;
       if (photoData) { try { await photoPut(o.id, photoData); o.photo = true; } catch (e) { msg.textContent = 'התמונה לא נשמרה (אחסון מלא?). התצפית נשמרה בלי תמונה.'; } }
       (scout[p.n] = scout[p.n] || []).push(o); saveScout();
-      renderCallout(); renderMap();
+      renderCallout(); renderMap(); try { renderJournal(); } catch (e) { /* journal not ready */ }
       const a2 = callout.querySelector('#scAcc'); if (a2) a2.open = true;
     });
     acc.querySelector('.sc-list').addEventListener('click', (ev) => {
@@ -756,8 +778,100 @@
       if (b.dataset.act === 'done') { o.done = true; o.doneAt = todayStr(); }
       else if (b.dataset.act === 'reopen') { delete o.done; delete o.doneAt; }
       else if (b.dataset.act === 'del') { if (!confirm('למחוק את התצפית?')) return; scout[p.n] = scoutOf(p.n).filter((x) => x !== o); if (!scout[p.n].length) delete scout[p.n]; if (o.photo) photoDel(o.id).catch(() => {}); }
-      saveScout(); renderCallout(); renderMap(); try { renderAlerts(); } catch (e) { /* ignore */ }
+      saveScout(); renderCallout(); renderMap(); try { renderAlerts(); renderJournal(); } catch (e) { /* ignore */ }
       const a2 = callout.querySelector('#scAcc'); if (a2) a2.open = true;
+    });
+  }
+
+  // ---- יומן שטח כללי: כל התצפיות, סינון לפי חלקה/גידול/פתוחים, ייצוא CSV ----
+  const fjState = { parcel: '', crop: '', openOnly: false };
+  function journalRows() {
+    const out = [];
+    for (const n of Object.keys(scout)) {
+      const p = parcelByN.get(Number(n)); if (!p) continue;
+      for (const o of scout[n] || []) out.push({ n: Number(n), p, o, crop: getCrop27(p) || '' });
+    }
+    return out.sort((a, b) => (!!a.o.done - !!b.o.done) || String(b.o.date).localeCompare(String(a.o.date)) || (Number(b.o.id) || 0) - (Number(a.o.id) || 0));
+  }
+  function journalFiltered() {
+    return journalRows().filter((r) =>
+      (!fjState.parcel || String(r.n) === fjState.parcel) &&
+      (!fjState.crop || r.crop === fjState.crop) &&
+      (!fjState.openOnly || !r.o.done));
+  }
+  function exportJournalCsv() {
+    const head = ['תאריך', 'חלקה', 'כינוי', 'גידול', 'קטגוריה', 'שלב פנולוגי', 'תצפית / בעיה', 'טיפול נדרש', 'אחראי', 'מועד לטיפול', 'סטטוס', 'תאריך טיפול'];
+    const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const lines = [head.map(q).join(',')].concat(journalFiltered().map((r) => [
+      isoIL(r.o.date), displayName(r.p), getName(r.p), r.crop, r.o.cat || '', r.o.pheno || '', r.o.note || '',
+      r.o.treatment || '', r.o.owner || '', r.o.due ? isoIL(r.o.due) : '', r.o.done ? 'טופל' : 'פתוח', r.o.doneAt ? isoIL(r.o.doneAt) : '',
+    ].map(q).join(',')));
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'יומן-שטח-' + todayStr() + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  function renderJournal() {
+    const host = document.getElementById('fjBody'); if (!host) return;
+    const rows = journalFiltered(), all = journalRows();
+    const open = all.filter((r) => !r.o.done).length;
+    const crops = [...new Set(all.map((r) => r.crop).filter(Boolean))].sort();
+    const parcelOpts = parcels.filter((p) => !p.inactive && !p.external)
+      .slice().sort((a, b) => displayName(a).localeCompare(displayName(b), 'he', { numeric: true }))
+      .map((p) => `<option value="${p.n}"${String(p.n) === fjState.parcel ? ' selected' : ''}>${esc(displayName(p))}${getName(p) ? ' · ' + esc(getName(p)) : ''}</option>`).join('');
+    host.innerHTML = `
+      <p class="hint">${all.length} רישומים · ${open} פתוחים. אותו מקור כמו בכרטיס החלקה, בלי כפילויות.</p>
+      <details class="acc" id="fjNewAcc"><summary>+ רישום חדש</summary>
+        <div class="ord-form">
+          <label class="ord-lbl">חלקה <select id="fj-parcel"><option value="">בחר חלקה</option>${parcelOpts}</select></label>
+          <label class="ord-lbl">תאריך <input type="date" id="fj-date" value="${todayStr()}"></label>
+          <select id="fj-cat">${SC_CATS.map((c) => `<option>${esc(c)}</option>`).join('')}</select>
+          <input type="text" id="fj-pheno" placeholder="שלב פנולוגי (למשל: 3–4 עלים)">
+          <input type="text" id="fj-note" placeholder="מה ראיתי / הבעיה">
+          <input type="text" id="fj-treatment" placeholder="טיפול נדרש (רשות)">
+          <input type="text" id="fj-owner" placeholder="אחראי (רשות)">
+          <label class="ord-lbl">מועד לטיפול <input type="date" id="fj-due"></label>
+          <button type="button" class="btn primary" id="fj-add">שמור רישום</button>
+          <p class="hint" id="fj-msg"></p>
+        </div>
+      </details>
+      <div class="fj-filters">
+        <label class="ord-lbl">חלקה <select id="fj-f-parcel"><option value="">כל החלקות</option>${parcelOpts}</select></label>
+        <label class="ord-lbl">גידול <select id="fj-f-crop"><option value="">כל הגידולים</option>${crops.map((c) => `<option${c === fjState.crop ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+        <label class="fj-open"><input type="checkbox" id="fj-f-open"${fjState.openOnly ? ' checked' : ''}> רק פתוחים</label>
+        <button type="button" class="btn" id="fj-export">ייצוא לאקסל (CSV)</button>
+      </div>
+      <div class="sc-list">${rows.length ? rows.map((r) => `<div class="sc-item${r.o.done ? ' done' : ''}" data-n="${r.n}" data-id="${r.o.id}">
+        <div class="sc-head"><button type="button" class="btn small" data-act="goto">חלקה ${esc(displayName(r.p))}</button><b>${esc(r.o.cat || '')}</b><span class="mp-muted">${esc(isoIL(r.o.date))}${r.crop ? ' · ' + esc(r.crop) : ''} · ${r.o.done ? 'טופל' + (r.o.doneAt ? ' ' + esc(isoIL(r.o.doneAt)) : '') : 'פתוח'}</span></div>
+        ${r.o.note ? `<div>${esc(r.o.note)}</div>` : ''}
+        ${scoutMeta(r.o) ? `<div class="mp-muted">${esc(scoutMeta(r.o))}</div>` : ''}
+        <div class="sc-act"><button type="button" class="btn small" data-act="${r.o.done ? 'reopen' : 'done'}">${r.o.done ? 'פתח מחדש' : 'סמן כטופל'}</button><button type="button" class="log-del" data-act="del" aria-label="מחק">${SVG_X}</button></div></div>`).join('')
+        : '<p class="hint">אין רישומים בסינון הזה.</p>'}</div>`;
+    const $j = (i) => host.querySelector('#' + i);
+    $j('fj-f-parcel').addEventListener('change', () => { fjState.parcel = $j('fj-f-parcel').value; renderJournal(); });
+    $j('fj-f-crop').addEventListener('change', () => { fjState.crop = $j('fj-f-crop').value; renderJournal(); });
+    $j('fj-f-open').addEventListener('change', () => { fjState.openOnly = $j('fj-f-open').checked; renderJournal(); });
+    $j('fj-export').addEventListener('click', exportJournalCsv);
+    $j('fj-add').addEventListener('click', () => {
+      const n = $j('fj-parcel').value, date = $j('fj-date').value, note = $j('fj-note').value.trim(), msg = $j('fj-msg');
+      if (!n) { msg.textContent = 'בחר חלקה'; return; }
+      if (!date) { msg.textContent = 'חסר תאריך'; return; }
+      if (!note) { msg.textContent = 'כתוב מה ראית'; return; }
+      const o = { id: Date.now(), date, cat: $j('fj-cat').value, pheno: $j('fj-pheno').value.trim(), note, treatment: $j('fj-treatment').value.trim(), owner: $j('fj-owner').value.trim(), due: $j('fj-due').value || '' };
+      (scout[n] = scout[n] || []).push(o); saveScout();
+      renderJournal(); renderMap(); try { renderAlerts(); if (sel === Number(n)) renderCallout(); } catch (e) { /* ignore */ }
+    });
+    host.querySelector('.sc-list').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-act]'); if (!b) return;
+      const it = b.closest('.sc-item'), n = it.dataset.n;
+      const o = scoutOf(n).find((x) => String(x.id) === it.dataset.id); if (!o) return;
+      if (b.dataset.act === 'goto') { sel = Number(n); editing = false; showTab('home'); renderMap(); renderCallout(); return; }
+      if (b.dataset.act === 'done') { o.done = true; o.doneAt = todayStr(); }
+      else if (b.dataset.act === 'reopen') { delete o.done; delete o.doneAt; }
+      else if (b.dataset.act === 'del') { if (!confirm('למחוק את הרישום?')) return; scout[n] = scoutOf(n).filter((x) => x !== o); if (!scout[n].length) delete scout[n]; if (o.photo) photoDel(o.id).catch(() => {}); }
+      saveScout(); renderJournal(); renderMap(); try { renderAlerts(); if (sel === Number(n)) renderCallout(); } catch (e) { /* ignore */ }
     });
   }
 
@@ -2500,7 +2614,7 @@
             saveScout();
           }
           saveOverrides();
-          renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason(); renderOrders(); renderOrdPicker(); renderFin(); renderFinPicker(); renderOps(); renderAlerts();
+          renderLegend(); renderMap(); renderCallout(); renderRows(); renderSeason(); renderOrders(); renderOrdPicker(); renderFin(); renderFinPicker(); renderOps(); renderAlerts(); try { renderJournal(); } catch (e) { /* ignore */ }
           alert('הנתונים יובאו בהצלחה');
         } else { alert('קובץ לא תקין'); }
       } catch (e) { alert('קובץ לא תקין'); }
@@ -2849,6 +2963,7 @@
     document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === t)));
     try { sessionStorage.setItem('gadash-tab', t); } catch (e) { /* ignore */ }
     if (t === 'ops') { try { renderOps(); } catch (e) { /* ignore */ } }
+    if (t === 'journal') { try { renderJournal(); } catch (e) { /* ignore */ } }
     if (t === 'fc') { try { renderForecast(); } catch (e) { /* ignore */ } }
     if (t === 'fin') { try { renderSeason(); renderFin(); } catch (e) { /* ignore */ } }
     if (scroll !== false) window.scrollTo({ top: 0 });
@@ -2938,7 +3053,7 @@
     });
     setFinKind('exp');
   })();
-  { let t0 = 'home'; try { t0 = sessionStorage.getItem('gadash-tab') || 'home'; } catch (e) { /* ignore */ } wireOps(); renderOps(); showTab(['home', 'fin', 'ord', 'ops', 'data'].includes(t0) ? t0 : 'home', false); }
+  { let t0 = 'home'; try { t0 = sessionStorage.getItem('gadash-tab') || 'home'; } catch (e) { /* ignore */ } wireOps(); renderOps(); showTab(['home', 'fin', 'ord', 'ops', 'journal', 'fc', 'data'].includes(t0) ? t0 : 'home', false); }
 
   // deep link: #p=12 selects parcel 12, #p=12,e opens its edit form
   const m = location.hash.match(/p=(\d+)(,e)?/);
@@ -2995,7 +3110,7 @@
         if (finChanged) { saveFin(); mergeFin(); }
         if (opsCh) { try { localStorage.setItem(LS_OPS, JSON.stringify(ops)); localStorage.setItem(LS_LABS, JSON.stringify(labs)); } catch (e) { /* full */ } renderOps(); }
         if (scoutChanged) { try { localStorage.setItem(LS_SCOUT, JSON.stringify(scout)); } catch (e) { /* full */ } }
-        renderLegend(); renderMap(); renderRows(); renderSeason(); renderAlerts(); renderOrders(); renderFin();
+        renderLegend(); renderMap(); renderRows(); renderSeason(); renderAlerts(); renderOrders(); renderFin(); try { renderJournal(); } catch (e) { /* ignore */ }
         const busyEditing = editing || (callout.contains(document.activeElement) && document.activeElement !== callout);
         if (sel && touched.has(sel) && !busyEditing) renderCallout();
       },
