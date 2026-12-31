@@ -272,7 +272,7 @@
   }
   const MINW = 100; // מטר מינימלי בחלון (זום מקסימלי)
   const PAD = 150;
-  const FULL = { x: -PAD, y: -PAD, w: W + 2 * PAD, h: H + 2 * PAD };
+  const FULL = { x: -500, y: -PAD, w: W + 500 + PAD, h: H + 2 * PAD };
   const MAXM = 20037508.342789244;
   const WORLD = 2 * MAXM;
   // תצלום אוויר: Esri World Imagery Wayback. מהדורת נוב׳ 2024 חדה בהרבה באזור מהמהדורה העדכנית (ינו׳ 2026).
@@ -614,7 +614,7 @@
     try {
       if (localStorage.getItem('gadash-mapping-20261231-v1')) return;
       const set = (n, f) => { const o = overrides[n] = overrides[n] || {}; Object.assign(o, f); };
-      set(31, { label: '221', name: 'רימונים חיפה', crop: 'חיטה', water: 'בעל', branch: 'גד"ש', dunam: 75, note: 'יחידה אחת: 31 היסטורית אלון הגליל + 41 + 46 היסטורית טרסות צביקה + משולש חיפה מערבי 12 דונם. גבול משולש חיפה טרם הוכנס למפה.' });
+      set(31, { label: '221', name: 'רימונים חיפה', crop: 'חיטה', water: 'בעל', branch: 'גד"ש', dunam: 75, note: 'יחידה אחת: 31 היסטורית אלון הגליל + 41 + 46 היסטורית טרסות צביקה + משולש חיפה מערבי 12.5 דונם. גבול משולש חיפה הוכנס מ־KML שסימן נמרוד.' });
       set(32, { label: '117', crop: 'חיטה', water: 'בעל', branch: 'גד"ש', dunam: 35, note: 'נפרדת מזיתים צפון, זיתים מזרח וזיתים דרום' });
       set(36, { label: '116', crop: 'חיטה', water: 'בעל', branch: 'גד"ש', dunam: 25 });
       set(22, { note: 'דירוג 42 אוחד לתוך 106, ואדי באמצע; סך כ־100 דונם, למדוד בהזדמנות' });
@@ -625,6 +625,16 @@
       set(43, { label: 'משולש טושקו', name: 'משולש טושקו', note: 'מיועדת להשכרה לרשות ניקוז נחלים לנטיעת עצים; גבול נשמר, לא נספרת עד עדכון סטטוס' });
       saveOverrides();
       localStorage.setItem('gadash-mapping-20261231-v1', '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
+  (function applyHaifaKml20261231() {
+    try {
+      if (localStorage.getItem('gadash-haifa-kml-20261231-v1')) return;
+      const o31 = overrides[31] = overrides[31] || {};
+      o31.note = 'יחידה אחת: 31 היסטורית אלון הגליל + 41 + 46 היסטורית טרסות צביקה + משולש חיפה מערבי 12.5 דונם לפי KML שסימן נמרוד ב־Google Earth.';
+      saveOverrides();
+      localStorage.setItem('gadash-haifa-kml-20261231-v1', '1');
     } catch (e) { /* storage blocked */ }
   })();
 
