@@ -2160,7 +2160,7 @@
       if (isHiddenP(p)) continue;
       const isSel = sel === p.n;
       const neutral = colorMode === 'crop' && !cropFam(p);
-      s += `<path data-n="${p.n}" d="${geomOf(p)}" fill="${fillOf(p)}" fill-opacity="${isSel ? 0.6 : neutral ? 0.22 : colorMode === 'crop' ? 0.55 : 0.35}" stroke="${isSel ? '#ffd60a' : '#ffffff'}" stroke-opacity="${isSel ? 1 : 0.9}" stroke-width="${isSel ? view.w / 220 : view.w / 600}" stroke-linejoin="round" style="cursor:pointer"/>`;
+      s += `<path data-n="${p.n}" d="${geomOf(p)}" fill="${p.inactive ? 'none' : fillOf(p)}" fill-opacity="${p.inactive ? 0 : isSel ? 0.6 : neutral ? 0.22 : colorMode === 'crop' ? 0.55 : 0.35}" stroke="${isSel ? '#ffd60a' : '#ffffff'}" stroke-opacity="${isSel ? 1 : 0.9}" stroke-width="${isSel ? view.w / 220 : view.w / 600}" stroke-linejoin="round" style="cursor:pointer"/>`;
       if (ndviAnomaly(p))
         s += `<path data-n="${p.n}" d="${geomOf(p)}" fill="none" stroke="#ff5a4d" stroke-width="${view.w / 280}" stroke-dasharray="${view.w / 140} ${view.w / 280}" stroke-linejoin="round" pointer-events="none"/>`;
     }
@@ -2177,7 +2177,7 @@
       if (!(p.dunam >= 80 * (view.w / FULL.w) || sel === p.n)) continue;
       const c = centers.get(p.n);
       const nm = getName(p);
-      const crop = mapCropLabel(getCrop27(p));
+      const crop = p.inactive ? '' : mapCropLabel(getCrop27(p));
       const showName = !!(nm && view.w < FULL.w * 0.5);
       // מרכזים את בלוק התווית (מספר + גידול + כינוי בזום) סביב מרכז החלקה
       const lines = 1 + (crop ? 1 : 0) + (showName ? 1 : 0);
@@ -3053,7 +3053,7 @@
   }
 
   function renderFact() {
-    let t = `${parcels.filter((p) => !p.inactive).length} חלקות פעילות, כ-${Math.round(total).toLocaleString('he-IL')} דונם${inactiveTotal ? ` · בהכשרה: ${Math.round(inactiveTotal)} דונם` : ''}${leasedTotal ? ` · מושכר: ${Math.round(leasedTotal)} דונם` : ''}`;
+    let t = `${parcels.filter((p) => !p.inactive).length} חלקות פעילות, כ-${Math.round(total).toLocaleString('he-IL')} דונם${inactiveTotal ? ` · לא מעובד: ${Math.round(inactiveTotal)} דונם` : ''}${leasedTotal ? ` · מושכר: ${Math.round(leasedTotal)} דונם` : ''}`;
     const nd = ndviData && ndviData.parcels ? parcels.map((p) => ndviData.parcels[p.n]).filter((x) => x && x.ndvi != null && x.date).map((x) => x.date).sort() : [];
     if (nd.length) t += ` · NDVI מ־${dateIL(new Date(nd[nd.length - 1] + 'T00:00:00'))}`;
     document.getElementById('fact').textContent = t;
