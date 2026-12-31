@@ -609,6 +609,25 @@
     } catch (e) { /* storage blocked */ }
   })();
 
+  // השלמת מיפוי עם ג׳ימי (31.12.2026, נמרוד): דירוגים 31-57.
+  (function applyMapping20261231() {
+    try {
+      if (localStorage.getItem('gadash-mapping-20261231-v1')) return;
+      const set = (n, f) => { const o = overrides[n] = overrides[n] || {}; Object.assign(o, f); };
+      set(31, { label: '221', name: 'רימונים חיפה', crop: 'חיטה', water: 'בעל', branch: 'גד"ש', dunam: 75, note: 'יחידה אחת: 31 היסטורית אלון הגליל + 41 + 46 היסטורית טרסות צביקה + משולש חיפה מערבי 12 דונם. גבול משולש חיפה טרם הוכנס למפה.' });
+      set(32, { label: '117', crop: 'חיטה', water: 'בעל', branch: 'גד"ש', dunam: 35, note: 'נפרדת מזיתים צפון, זיתים מזרח וזיתים דרום' });
+      set(36, { label: '116', crop: 'חיטה', water: 'בעל', branch: 'גד"ש', dunam: 25 });
+      set(22, { note: 'דירוג 42 אוחד לתוך 106, ואדי באמצע; סך כ־100 דונם, למדוד בהזדמנות' });
+      const o9 = overrides[9] = overrides[9] || {};
+      o9.label = 'זיתים צפון'; o9.name = 'זיתים צפון';
+      for (const n of [35, 41, 42, 44, 46, 47, 49, 50, 51, 52, 54, 57]) delete overrides[n];
+      for (const n of [37, 39, 40, 43, 48, 53, 56]) set(n, { crop: 'לא מעובד', water: '', branch: 'לא מעובד' });
+      set(43, { label: 'משולש טושקו', name: 'משולש טושקו', note: 'מיועדת להשכרה לרשות ניקוז נחלים לנטיעת עצים; גבול נשמר, לא נספרת עד עדכון סטטוס' });
+      saveOverrides();
+      localStorage.setItem('gadash-mapping-20261231-v1', '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
   let view = { ...FULL };
   let sel = null;
   let hidden = [];
