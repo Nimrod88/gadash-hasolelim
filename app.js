@@ -638,6 +638,17 @@
     } catch (e) { /* storage blocked */ }
   })();
 
+  (function apply208and213v70() {
+    try {
+      if (localStorage.getItem('gadash-208-213-20270102-v1')) return;
+      const set = (n, f) => { const o = overrides[n] = overrides[n] || {}; Object.assign(o, f); };
+      set(61, { label: '208 (F8)', crop: 'שיבולת שועל', branch: 'גד"ש', dunam: 40, note: 'F8; נמדדה כ־41.8 דונם מהסימון של נמרוד, דונם עבודה 40' });
+      set(60, { label: '213', crop: 'בקיה ותלתן', water: 'בעל', branch: 'גד"ש', dunam: 45, note: 'יעור; ואדי באמצע החלקה' });
+      saveOverrides();
+      localStorage.setItem('gadash-208-213-20270102-v1', '1');
+    } catch (e) { /* storage blocked */ }
+  })();
+
   let view = { ...FULL };
   let sel = null;
   let hidden = [];
