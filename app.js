@@ -1494,7 +1494,10 @@
     const reported = repRows.length ? `<details class="rm-station"${alertsEl.dataset.rmstation === '1' ? ' open' : ''}>
       <summary>סיכומי התחנה</summary><p class="rm-note">לפי דיווח התחנה ל-${esc(isoIL(rep.asOf))}:</p>
       <ul class="rm-list">${repRows.map(([period, mm]) => `<li>${period}: <b>${n1(mm)}</b> מ"מ</li>`).join('')}</ul></details>` : '';
-    return `<details class="rm"${alertsEl.dataset.rmopen === '1' ? ' open' : ''}><summary>${SVG_DROP}<span>גשם נמדד (תחנת שכן)${seasonTotal !== null ? ` · <span class="rm-season-value">העונה <b>${n1(seasonTotal)}</b> מ"מ</span>` : ''} · <span class="rm-season-value">לחץ להזנה</span></span></summary>
+    const rainUpdated = [rep && rep.asOf, rainFile && rainFile.season && rainFile.season.asOf, ...readings.map((e) => e.date)].filter(Boolean).sort().pop();
+    const rainAgeDays = rainUpdated ? Math.floor((new Date(isoLocal(0)) - new Date(rainUpdated)) / 86400000) : null;
+    const rainStale = rainAgeDays !== null && rainAgeDays > 3 ? ` · <span class="al-stale">עודכן לאחרונה ${esc(isoIL(rainUpdated))}, לא מעודכן</span>` : (rainUpdated ? ` · עודכן ${esc(isoIL(rainUpdated))}` : '');
+    return `<details class="rm"${alertsEl.dataset.rmopen === '1' ? ' open' : ''}><summary>${SVG_DROP}<span>גשם נמדד (תחנת שכן)${seasonTotal !== null ? ` · <span class="rm-season-value">העונה <b>${n1(seasonTotal)}</b> מ"מ</span>` : ''}${rainStale} · <span class="rm-season-value">לחץ להזנה</span></span></summary>
       <div class="rm-form"><label>תאריך <input type="date" id="rmDate" value="${isoLocal(-1)}" max="${isoLocal(0)}"></label>
       <label>מ"מ <input type="number" id="rmMm" min="0" step="0.1" inputmode="decimal" placeholder="10.2"></label>
       <button type="button" class="btn small primary" id="rmAdd">שמור</button></div>

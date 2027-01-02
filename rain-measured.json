@@ -1,8 +1,8 @@
 {
   "source": "תחנת שכן (מדידה ידנית, דווח על ידי נמרוד)",
   "season": {
-    "asOf": "2026-12-11",
-    "totalMm": 166.8
+    "asOf": "2026-12-30",
+    "totalMm": 245.9
   },
   "days": [
     {
@@ -44,11 +44,19 @@
     {
       "date": "2026-12-18",
       "mm": 15.2
+    },
+    {
+      "date": "2026-12-29",
+      "mm": 29.8
+    },
+    {
+      "date": "2026-12-30",
+      "mm": 14.0
     }
   ],
   "reportedTotals": {
-    "asOf": "2026-12-18",
-    "monthToDateMm": 162.1,
-    "yearToDateMm": 202.1
+    "asOf": "2026-12-30",
+    "monthToDateMm": 205.9,
+    "yearToDateMm": 245.9
   }
 }
